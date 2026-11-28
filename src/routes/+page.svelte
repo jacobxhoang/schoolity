@@ -1036,7 +1036,9 @@
     colorQuery.addEventListener("change", updateSystemTheme);
     try {
       const storedTheme = localStorage.getItem("schoolity_theme");
-      if (storedTheme === "light" || storedTheme === "dark") theme = storedTheme;
+      if (storedTheme === "light" || storedTheme === "dark") {
+        theme = storedTheme;
+      }
     } catch {
       // Follow the system theme when browser storage is blocked.
     }
