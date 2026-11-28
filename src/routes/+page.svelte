@@ -1148,12 +1148,11 @@
         <button class="sign-out-button" onclick={logout}>Sign out</button>
       </div>
     </aside>
-    {#if isMobile && mobileMenu}<button
+    {#if isMobile && mobileMenu}<div
         class="navigation-backdrop"
-        aria-label="Close navigation"
-        tabindex="-1"
+        role="presentation"
         onclick={() => closeMenu()}
-      ></button>{/if}
+      ></div>{/if}
     <div
       class="main-shell"
       inert={(isMobile && mobileMenu) ||
@@ -1411,11 +1410,11 @@
                         </div>
                         {#if invalidEarned}<small
                             class="score-hint"
-                            id={earnedHint}>Enter earned points.</small
+                            id={earnedHint}>Earned: enter a number.</small
                           >{/if}
                         {#if invalidPossible}<small
                             class="score-hint"
-                            id={possibleHint}>Enter possible points.</small
+                            id={possibleHint}>Possible: enter a number.</small
                           >{/if}{:else}{a.earned === null ? "—" : a.earned}
                         <span class="muted">/ {a.possible}</span>{/if}</td
                     ><td data-label="Grade"
