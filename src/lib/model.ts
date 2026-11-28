@@ -92,14 +92,19 @@ function gradeAccumulator(categories: Category[]) {
         total.possible += task.possible;
         return;
       }
-      const points = byCategory.get(task.category) ?? { earned: 0, possible: 0 };
+      const points = byCategory.get(task.category) ?? {
+        earned: 0,
+        possible: 0,
+      };
       points.earned += task.earned;
       points.possible += task.possible;
       byCategory.set(task.category, points);
     },
     score(): number | null {
-      if (!weighted)
-        return total.possible > 0 ? (total.earned / total.possible) * 100 : null;
+      if (!weighted) {
+        const { earned, possible } = total;
+        return possible > 0 ? (earned / possible) * 100 : null;
+      }
       let result = 0;
       let weight = 0;
       for (const category of categories) {

@@ -124,7 +124,7 @@ test("mobile JSON mapping preserves term zero and missing scores", () => {
 test("missing reporting period cannot masquerade as a valid gradebook", () =>
   assert.throws(() => grades({}), /reporting period/));
 
-test("grade history matches individual prefix calculations in both grading modes", () => {
+test("grade history matches each prefix in both grading modes", () => {
   const examples = [
     { earned: 2, possible: 0, category: "Practice" },
     { earned: 9, possible: 10, category: "Practice" },
@@ -142,11 +142,10 @@ test("grade history matches individual prefix calculations in both grading modes
   }));
   for (const categories of [course.categories, []]) {
     const example = { ...course, categories, assignments };
-    const expected = assignments.map(
-      (_, index) =>
-        calculate({ ...example, assignments: assignments.slice(0, index + 1) }) ??
-        0,
-    );
+    const expected = assignments.map((_, index) => {
+      const prefix = assignments.slice(0, index + 1);
+      return calculate({ ...example, assignments: prefix }) ?? 0;
+    });
     assert.deepEqual(trend(example), expected);
   }
 });

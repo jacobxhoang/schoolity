@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { tick } from "svelte";
   import Icon from "./Icon.svelte";
 
   let {
@@ -41,7 +40,7 @@
     close();
     trigger.focus();
   }
-  async function show(last = false) {
+  function show(last = false) {
     if (!options.length) return;
     const rect = trigger.getBoundingClientRect();
     const below = window.innerHeight - rect.bottom - 12;
@@ -63,11 +62,13 @@
     menu.style.bottom = upward
       ? `${window.innerHeight - rect.top + 6}px`
       : "auto";
-    menu.showPopover();
-    await tick();
     const buttons = menu.querySelectorAll<HTMLButtonElement>('[role="option"]');
     const index = options.findIndex((option) => option.value === value);
-    buttons[last ? buttons.length - 1 : Math.max(0, index)]?.focus();
+    const initial = buttons[last ? buttons.length - 1 : Math.max(0, index)];
+    initial?.setAttribute("autofocus", "");
+    menu.showPopover();
+    initial?.removeAttribute("autofocus");
+    initial?.focus();
   }
   function navigate(event: KeyboardEvent) {
     const buttons = [
@@ -120,11 +121,11 @@
   aria-expanded={open}
   aria-controls={`${uid}-options`}
   disabled={!options.length}
-  onclick={() => (open ? close() : void show())}
+  onclick={() => (open ? close() : show())}
   onkeydown={(event) => {
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();
-      void show(event.key === "ArrowUp");
+      show(event.key === "ArrowUp");
     }
   }}
 >
