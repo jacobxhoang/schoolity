@@ -77,6 +77,11 @@
     const current = buttons.indexOf(
       document.activeElement as HTMLButtonElement,
     );
+    if ((event.key === "Enter" || event.key === " ") && current >= 0) {
+      event.preventDefault();
+      choose(options[current].value);
+      return;
+    }
     let next = current;
     if (event.key === "ArrowDown") next = (current + 1) % buttons.length;
     else if (event.key === "ArrowUp")
