@@ -150,10 +150,10 @@
   const resourceLoads = new Map<string, Promise<void>>();
   const resourceFailures = new Map<string, string>();
   const subjectCache = new HistorySubjectCache();
-  let subjectPreload: Promise<void> | null = null;
   let recordPages = $state<Record<string, RecordPage>>({});
   const recordResources = ["student", "history", "attendance"];
-  const remoteResources = ["schedule", "mail", "documents", ...recordResources];
+  const searchableResources = ["schedule", "mail", "documents"];
+  const remoteResources = [...searchableResources, ...recordResources];
   const activeCourse = $derived(
     selected
       ? ((hypothetical ? edits[selected] : undefined) ??
@@ -489,44 +489,19 @@
     if (recordResources.includes(id)) return !!recordPages[id];
     return id === "schedule" ? schedule.terms.length > 0 : !!resourceData[id];
   }
-  async function loadHistorySubject(
-    id: string,
-    background = false,
-  ): Promise<SubjectDetails> {
+  async function loadHistorySubject(id: string): Promise<SubjectDetails> {
     const version = generation;
     return subjectCache.load(id, async () => {
-      const response = await api(
-        { action: "read", resource: "history-subject", subject: id },
-        background,
-      );
+      const response = await api({
+        action: "read",
+        resource: "history-subject",
+        subject: id,
+      });
       if (version !== generation || !authenticated)
         throw new Error("Your workspace changed. Open the subject again.");
       const details = response.data as SubjectDetails;
       return details;
     });
-  }
-  function preloadHistorySubjects() {
-    const version = generation;
-    const page = recordPages.history;
-    if (subjectPreload || page?.kind !== "history") return;
-    subjectPreload = (async () => {
-      try {
-        for (const requirement of page.requirements) {
-          if (
-            !requirement.id ||
-            !authenticated ||
-            version !== generation ||
-            page !== recordPages.history
-          )
-            return;
-          if (!subjectCache.has(requirement.id))
-            await loadHistorySubject(requirement.id, true).catch(() => {});
-        }
-      } finally {
-        if (version === generation && page === recordPages.history)
-          subjectPreload = null;
-      }
-    })();
   }
   function loadResource(
     id: string,
@@ -582,11 +557,7 @@
         resourceData = { ...resourceData, [id]: events(res.data, id) };
       }
       refreshTimes = { ...refreshTimes, [id]: Date.now() };
-      if (id === "history") {
-        subjectCache.clear();
-        subjectPreload = null;
-        preloadHistorySubjects();
-      }
+      if (id === "history") subjectCache.clear();
     } catch (e) {
       const message =
         e instanceof Error ? e.message : "Could not load this information.";
@@ -606,20 +577,16 @@
       if (foreground && version === generation) busy = false;
     }
   }
-  function preloadWorkspace() {
-    const first =
-      remoteResources.includes(tab) && !hasResource(tab)
-        ? loadResource(tab)
-        : Promise.resolve();
-    return first
-      .then(() =>
-        Promise.allSettled(
-          remoteResources
-            .filter((id) => !hasResource(id))
-            .map((id) => loadResource(id, "background")),
-        ),
-      )
-      .then(() => preloadHistorySubjects());
+  async function loadWorkspaceSections() {
+    if (!authenticated) return;
+    const version = generation;
+    if (remoteResources.includes(tab) && !hasResource(tab))
+      await loadResource(tab);
+    if (version !== generation || !authenticated) return;
+    // Keep searches comprehensive without fetching unvisited record pages.
+    for (const id of searchableResources) {
+      if (!hasResource(id)) void loadResource(id, "background");
+    }
   }
   function openCourse(course: Course) {
     writeLocation(courseLocation(course.id));
@@ -762,7 +729,7 @@
       tab = "grades";
       writeLocation("#grades");
       await load();
-      void preloadWorkspace();
+      void loadWorkspaceSections();
     } catch (e) {
       loginError = e instanceof Error ? e.message : "Unable to sign in.";
     } finally {
@@ -795,7 +762,7 @@
         /* Normal network loading works without local storage. */
       }
       await load();
-      void preloadWorkspace();
+      void loadWorkspaceSections();
     } catch (e) {
       loginError =
         e instanceof Error
@@ -896,7 +863,6 @@
     resourceLoads.clear();
     resourceFailures.clear();
     subjectCache.clear();
-    subjectPreload = null;
   }
   async function logout() {
     let message = "";
@@ -958,6 +924,7 @@
   }
   function toggleTheme() {
     theme = dark ? "light" : "dark";
+    document.documentElement.dataset.schoolityTheme = theme;
     try {
       localStorage.setItem("schoolity_theme", theme);
     } catch {
@@ -1031,9 +998,9 @@
     const colorQuery = window.matchMedia("(prefers-color-scheme: dark)");
     const updateSystemTheme = () => {
       systemDark = colorQuery.matches;
+      document.documentElement.dataset.schoolityTheme =
+        theme ?? (systemDark ? "dark" : "light");
     };
-    updateSystemTheme();
-    colorQuery.addEventListener("change", updateSystemTheme);
     try {
       const storedTheme = localStorage.getItem("schoolity_theme");
       if (storedTheme === "light" || storedTheme === "dark") {
@@ -1042,6 +1009,8 @@
     } catch {
       // Follow the system theme when browser storage is blocked.
     }
+    updateSystemTheme();
+    colorQuery.addEventListener("change", updateSystemTheme);
     const mq = window.matchMedia("(max-width:760px)");
     const resize = () => {
       isMobile = mq.matches;
@@ -1061,7 +1030,7 @@
       if (event.persisted && authenticated && !busy) void load();
     };
     window.addEventListener("pageshow", returned);
-    if (authenticated) void load().then(() => void preloadWorkspace());
+    if (authenticated) void load().then(loadWorkspaceSections);
     else if (sessionData.retrySavedSignIn) void restoreSavedSignIn();
     return () => {
       motionQuery.removeEventListener("change", updateMotion);
@@ -1114,7 +1083,6 @@
 />
 
 <div
-  class:dark={authenticated && dark}
   class:signed-out={!authenticated}
   class:workspace={authenticated}
   class="app-shell"
@@ -1366,10 +1334,11 @@
                 >{#each activeCourse.assignments as a (a.id)}
                   {@const earnedKey = scoreKey(a.id, "earned")}
                   {@const possibleKey = scoreKey(a.id, "possible")}
-                  {@const invalidScore =
-                    scoreDrafts[earnedKey] !== undefined ||
+                  {@const invalidEarned = scoreDrafts[earnedKey] !== undefined}
+                  {@const invalidPossible =
                     scoreDrafts[possibleKey] !== undefined}
-                  {@const scoreHint = `${a.id}-score-hint`}<tr
+                  {@const earnedHint = `${a.id}-earned-hint`}
+                  {@const possibleHint = `${a.id}-possible-hint`}<tr
                     class:hypothetical-row={a.hypothetical}
                     ><td data-label="Assignment"
                       >{#if hypothetical}<input
@@ -1402,12 +1371,13 @@
                         >{/if}</td
                     ><td data-label="Due">{dateLabel(a.due)}</td><td
                       data-label="Score"
+                      class:editing-score={hypothetical}
                       >{#if hypothetical}<div class="score-inputs">
                           <input
                             aria-label={`Points earned for ${a.title}`}
-                            aria-invalid={invalidScore}
-                            aria-describedby={invalidScore
-                              ? scoreHint
+                            aria-invalid={invalidEarned}
+                            aria-describedby={invalidEarned
+                              ? earnedHint
                               : undefined}
                             type="text"
                             inputmode="decimal"
@@ -1422,9 +1392,9 @@
                               )}
                           /><span>/</span><input
                             aria-label={`Points possible for ${a.title}`}
-                            aria-invalid={invalidScore}
-                            aria-describedby={invalidScore
-                              ? scoreHint
+                            aria-invalid={invalidPossible}
+                            aria-describedby={invalidPossible
+                              ? possibleHint
                               : undefined}
                             type="text"
                             inputmode="decimal"
@@ -1439,9 +1409,13 @@
                               )}
                           />
                         </div>
-                        {#if invalidScore}<small
+                        {#if invalidEarned}<small
                             class="score-hint"
-                            id={scoreHint}>Enter a number of points.</small
+                            id={earnedHint}>Enter a number for points earned.</small
+                          >{/if}
+                        {#if invalidPossible}<small
+                            class="score-hint"
+                            id={possibleHint}>Enter a number for points possible.</small
                           >{/if}{:else}{a.earned === null ? "—" : a.earned}
                         <span class="muted">/ {a.possible}</span>{/if}</td
                     ><td data-label="Grade"

@@ -10,6 +10,22 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#ffffff" />
+    <script nonce="%sveltekit.nonce%">
+      (() => {
+        let theme;
+        try {
+          theme = localStorage.getItem("schoolity_theme");
+        } catch {
+          // Use the system preference when browser storage is unavailable.
+        }
+        document.documentElement.dataset.schoolityTheme =
+          theme === "light" || theme === "dark"
+            ? theme
+            : matchMedia("(prefers-color-scheme: dark)").matches
+              ? "dark"
+              : "light";
+      })();
+    </script>
     <link
       rel="preload"
       href="/fonts/inter-tight-latin.woff2"

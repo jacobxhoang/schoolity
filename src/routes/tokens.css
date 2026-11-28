@@ -111,9 +111,8 @@
   -moz-osx-font-smoothing: grayscale;
 }
 
-/* Set the palette where its aliases resolve and where the browser paints
-   the viewport. The signed-out shell never carries the dark class. */
-:root:has(.app-shell.dark) {
+/* Gate the header's early theme selection on the signed-in workspace. */
+:root[data-schoolity-theme="dark"]:has(.app-shell.workspace) {
   color-scheme: dark;
   --canvas: #111113;
   --panel: #1a1a1d;
