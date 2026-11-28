@@ -28,20 +28,19 @@
   $effect(() => {
     if (!open) return;
     window.addEventListener("resize", close);
-    window.addEventListener("scroll", close, { passive: true });
+    window.addEventListener("scroll", positionMenu, { passive: true });
     return () => {
       window.removeEventListener("resize", close);
-      window.removeEventListener("scroll", close);
+      window.removeEventListener("scroll", positionMenu);
     };
   });
   function choose(next: string) {
     value = next;
     onchange?.(next);
     close();
-    trigger.focus();
+    trigger.focus({ preventScroll: true });
   }
-  function show(last = false) {
-    if (!options.length) return;
+  function positionMenu() {
     const rect = trigger.getBoundingClientRect();
     const below = window.innerHeight - rect.bottom - 12;
     const above = rect.top - 12;
@@ -62,13 +61,18 @@
     menu.style.bottom = upward
       ? `${window.innerHeight - rect.top + 6}px`
       : "auto";
+  }
+  function show(last = false) {
+    if (!options.length) return;
+    positionMenu();
     const buttons = menu.querySelectorAll<HTMLButtonElement>('[role="option"]');
     const index = options.findIndex((option) => option.value === value);
     const initial = buttons[last ? buttons.length - 1 : Math.max(0, index)];
     initial?.setAttribute("autofocus", "");
     menu.showPopover();
     initial?.removeAttribute("autofocus");
-    initial?.focus();
+    initial?.focus({ preventScroll: true });
+    if (initial) menu.scrollTop = Math.max(0, initial.offsetTop - 6);
   }
   function navigate(event: KeyboardEvent) {
     const buttons = [
@@ -90,12 +94,12 @@
     else if (event.key === "End") next = buttons.length - 1;
     else if (event.key === "Tab") {
       close();
-      trigger.focus();
+      trigger.focus({ preventScroll: true });
       return;
     } else if (event.key === "Escape") {
       event.preventDefault();
       close();
-      trigger.focus();
+      trigger.focus({ preventScroll: true });
       return;
     } else if (
       event.key.length === 1 &&
