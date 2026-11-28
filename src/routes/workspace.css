@@ -842,7 +842,7 @@ td small {
   gap: 6px;
 }
 .score-inputs input {
-  width: 56px;
+  width: 64px;
 }
 .score-hint {
   display: block;
@@ -1580,7 +1580,7 @@ td small {
     display: none;
   }
   .score-inputs input {
-    width: calc(50% - 12px);
+    flex: 1;
     min-width: 0;
   }
   .title-input {
