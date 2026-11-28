@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { calculate, type Course } from "../src/lib/model.ts";
+import { calculate, trend, type Course } from "../src/lib/model.ts";
 import { grades } from "../src/lib/portal-data.ts";
 const course: Course = {
   id: "test",
@@ -123,3 +123,30 @@ test("mobile JSON mapping preserves term zero and missing scores", () => {
 });
 test("missing reporting period cannot masquerade as a valid gradebook", () =>
   assert.throws(() => grades({}), /reporting period/));
+
+test("grade history matches individual prefix calculations in both grading modes", () => {
+  const examples = [
+    { earned: 2, possible: 0, category: "Practice" },
+    { earned: 9, possible: 10, category: "Practice" },
+    { earned: 7, possible: 10, category: "Exam" },
+    { earned: 100, possible: 100, category: "Other" },
+    { earned: 0, possible: 4, category: "Exam" },
+    { earned: 6, possible: -1, category: "Exam" },
+    { earned: Infinity, possible: 4, category: "Exam" },
+  ];
+  const assignments = examples.map((task, index) => ({
+    ...task,
+    id: String(index),
+    title: "Sample assignment",
+    due: `2026-10-${String(index + 1).padStart(2, "0")}`,
+  }));
+  for (const categories of [course.categories, []]) {
+    const example = { ...course, categories, assignments };
+    const expected = assignments.map(
+      (_, index) =>
+        calculate({ ...example, assignments: assignments.slice(0, index + 1) }) ??
+        0,
+    );
+    assert.deepEqual(trend(example), expected);
+  }
+});
