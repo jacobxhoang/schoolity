@@ -26,6 +26,15 @@
   function close() {
     menu?.hidePopover();
   }
+  $effect(() => {
+    if (!open) return;
+    window.addEventListener("resize", close);
+    window.addEventListener("scroll", close, { passive: true });
+    return () => {
+      window.removeEventListener("resize", close);
+      window.removeEventListener("scroll", close);
+    };
+  });
   function choose(next: string) {
     value = next;
     onchange?.(next);
@@ -101,13 +110,12 @@
   }
 </script>
 
-<svelte:window onresize={close} onscroll={close} />
 <button
   bind:this={trigger}
   {id}
   type="button"
   class="select-trigger"
-  aria-label={label}
+  aria-label={selected ? `${label}: ${selected.label}` : label}
   aria-haspopup="listbox"
   aria-expanded={open}
   aria-controls={`${uid}-options`}
@@ -174,7 +182,6 @@
   .select-trigger > span:last-child {
     display: flex;
     transform: rotate(90deg);
-    transition: transform 150ms ease;
   }
   .select-trigger > span.expanded {
     transform: rotate(-90deg);
@@ -223,6 +230,9 @@
     outline-offset: -2px;
   }
   @media (prefers-reduced-motion: no-preference) {
+    .select-trigger > span:last-child {
+      transition: transform 150ms ease;
+    }
     .select-menu:popover-open {
       animation: menu-enter 120ms ease-out;
     }

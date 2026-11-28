@@ -1784,3 +1784,15 @@ td small {
     }
   }
 }
+
+@media (prefers-reduced-motion: reduce) {
+  #school-navigation,
+  .toggle-control > span::after {
+    transition: none;
+  }
+
+  .course-card:hover,
+  .document-card:hover:not(:disabled) {
+    transform: none;
+  }
+}

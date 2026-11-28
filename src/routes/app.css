@@ -253,3 +253,9 @@
     }
   }
 }
+
+@media (prefers-reduced-motion: reduce) {
+  .primary:active {
+    transform: none;
+  }
+}

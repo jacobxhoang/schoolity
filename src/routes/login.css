@@ -522,3 +522,9 @@
     }
   }
 }
+
+@media (prefers-reduced-motion: reduce) {
+  .login-page .primary.login-submit:active {
+    transform: none;
+  }
+}
