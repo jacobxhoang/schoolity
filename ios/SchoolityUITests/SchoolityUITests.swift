@@ -2,18 +2,29 @@ import XCTest
 import Vision
 
 final class SchoolityUITests: XCTestCase {
+    @discardableResult
     private func reveal(_ element: XCUIElement, in app: XCUIApplication, towardTop: Bool = false,
-                        file: StaticString = #filePath, line: UInt = #line) {
+                        aboveTabBar: Bool = false, file: StaticString = #filePath, line: UInt = #line) -> Bool {
         // Most pages are lists (collection views); Course History scrolls in a
         // plain scroll view so a category never moves the content above it.
         let list = app.collectionViews.firstMatch.exists ? app.collectionViews.firstMatch : app.scrollViews.firstMatch
+        let tabBar = app.tabBars.firstMatch
+        func isVisible() -> Bool {
+            guard element.exists, element.isHittable else { return false }
+            // iOS 26 can report a list row as hittable behind the floating tab bar.
+            return !aboveTabBar || !tabBar.exists || element.frame.midY < tabBar.frame.minY
+        }
+
         // Short drags keep a small row from being skipped by a full-screen fling.
-        for _ in 0..<16 where !element.exists || !element.isHittable {
+        for _ in 0..<16 {
+            if isVisible() { return true }
             let start = list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: towardTop ? 0.4 : 0.65))
             let end = list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: towardTop ? 0.65 : 0.4))
             start.press(forDuration: 0.05, thenDragTo: end)
         }
-        XCTAssertTrue(element.waitForExistence(timeout: 5), file: file, line: line)
+        let visible = aboveTabBar ? isVisible() : element.waitForExistence(timeout: 5)
+        XCTAssertTrue(visible, "Could not reveal \(element)", file: file, line: line)
+        return visible
     }
 
     private func studentName(in app: XCUIApplication) -> XCUIElement {
@@ -75,29 +86,31 @@ final class SchoolityUITests: XCTestCase {
         course.tap()
         reveal(app.staticTexts["Grade history"], in: app)
         capture("course")
-        reveal(app.buttons["Add hypothetical score"], in: app)
+        let addScore = app.buttons["Add hypothetical score"]
+        let assignmentTitle = app.textFields["Assignment title"]
+        guard reveal(addScore, in: app, aboveTabBar: true) else { return }
         capture("hypothetical-action")
-        app.buttons["Add hypothetical score"].tap()
-        XCTAssertTrue(app.textFields["Assignment title"].waitForExistence(timeout: 5))
-        app.textFields["Assignment title"].tap()
-        app.textFields["Assignment title"].typeText("Future quiz")
+        addScore.tap()
+        guard assignmentTitle.waitForExistence(timeout: 5) else {
+            XCTFail("The hypothetical score editor did not open")
+            return
+        }
+        assignmentTitle.tap()
+        assignmentTitle.typeText("Future quiz")
         app.textFields["Points earned"].tap()
         app.textFields["Points earned"].typeText("9")
         app.buttons["Save"].tap()
-        reveal(app.staticTexts["Hypothetical estimate"], in: app, towardTop: true)
-        XCTAssertTrue(app.staticTexts["Hypothetical estimate"].waitForExistence(timeout: 5))
-        reveal(app.buttons["Add hypothetical score"], in: app)
-        app.buttons["Add hypothetical score"].tap()
-        XCTAssertTrue(app.textFields["Assignment title"].waitForExistence(timeout: 5))
-        app.buttons["Cancel"].tap()
-        // Opening actions scrolls the short SE display below the summary.
-        // Bring the summary back into the lazy list before checking its state.
-        let estimate = app.staticTexts["Hypothetical estimate"]
-        XCTAssertTrue(app.buttons["Add hypothetical score"].waitForExistence(timeout: 5))
-        for _ in 0..<4 where !estimate.exists {
-            app.collectionViews.firstMatch.swipeDown()
+        XCTAssertTrue(assignmentTitle.waitForNonExistence(timeout: 5))
+        guard reveal(addScore, in: app, aboveTabBar: true) else { return }
+        addScore.tap()
+        guard assignmentTitle.waitForExistence(timeout: 5) else {
+            XCTFail("The hypothetical score editor did not reopen after saving")
+            return
         }
-        XCTAssertTrue(estimate.waitForExistence(timeout: 5))
+        app.buttons["Cancel"].tap()
+        XCTAssertTrue(assignmentTitle.waitForNonExistence(timeout: 5))
+        // Verify cancelling the second editor preserved the first saved estimate.
+        reveal(app.staticTexts["Hypothetical estimate"], in: app, towardTop: true)
         app.tabBars.buttons["Inbox"].tap()
         XCTAssertTrue(app.staticTexts["Next week’s review"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["Sample Teacher"].exists)
