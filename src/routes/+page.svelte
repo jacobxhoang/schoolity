@@ -380,47 +380,37 @@
     return "";
   }
 
+  async function loadProfile(version: number) {
+    const response = await api(
+      { action: "read", resource: "profile" },
+      true,
+    ).catch(() => null);
+    if (version !== generation || !authenticated) return;
+    if (response) person = profile(response.data);
+    if (person.school !== "Your school") return;
+    // Student Info can supply the school name when the profile omits it.
+    if (!recordPages.student) await loadResource("student", "background");
+    if (version !== generation || !authenticated) return;
+    const school = schoolFromRecord(recordPages.student);
+    if (school) person = { ...person, school };
+  }
+
   async function load(term?: number) {
     const version = ++generation;
     resourceLoads.clear();
     busy = true;
     error = "";
     retryAction = null;
+    void loadProfile(version);
     try {
-      const [g, p] = await Promise.all([
-        api({
-          action: "read",
-          resource: "grades",
-          ...(term === undefined ? {} : { term }),
-        }),
-        api({ action: "read", resource: "profile" }).catch(() => null),
-      ]);
+      const g = await api({
+        action: "read",
+        resource: "grades",
+        ...(term === undefined ? {} : { term }),
+      });
       if (version !== generation || !authenticated) return;
       data = grades(g.data);
       if (typeof g.cacheIdentity === "string") cacheIdentity = g.cacheIdentity;
-      if (p) person = profile(p.data);
-      if (person.school === "Your school") {
-        const cached = schoolFromRecord(recordPages.student);
-        if (cached) person = { ...person, school: cached };
-        else if (!recordPages.student) {
-          // The profile payload can omit the school. The Student Info page has
-          // it in its School section, so load that once and reuse it.
-          try {
-            const record = await api({ action: "read", resource: "student" });
-            if (version !== generation || !authenticated) return;
-            const page = readRecords("student", record.data);
-            if (page.kind === "student") {
-              const school = schoolFromRecord(page);
-              if (school) person = { ...person, school };
-              if (!recordPages.student) {
-                recordPages = { ...recordPages, student: page };
-              }
-            }
-          } catch {
-            /* Keep the district placeholder if Student Info cannot load. */
-          }
-        }
-      }
       lastRefresh = Date.now();
       try {
         saveGradeCache(localStorage, cacheIdentity, data, lastRefresh);
