@@ -67,41 +67,59 @@ export interface EventItem {
   date: string;
 }
 
+type Points = { earned: number; possible: number };
+
+function isGraded(task: Task): task is Task & { earned: number } {
+  return (
+    !task.excluded &&
+    !task.emptyPossible &&
+    task.earned !== null &&
+    Number.isFinite(task.earned) &&
+    Number.isFinite(task.possible) &&
+    task.possible >= 0
+  );
+}
+
+function gradeAccumulator(categories: Category[]) {
+  const weighted = categories.some((category) => category.weight > 0);
+  const total: Points = { earned: 0, possible: 0 };
+  const byCategory = new Map<string, Points>();
+  return {
+    add(task: Task) {
+      if (!isGraded(task)) return;
+      if (!weighted) {
+        total.earned += task.earned;
+        total.possible += task.possible;
+        return;
+      }
+      const points = byCategory.get(task.category) ?? { earned: 0, possible: 0 };
+      points.earned += task.earned;
+      points.possible += task.possible;
+      byCategory.set(task.category, points);
+    },
+    score(): number | null {
+      if (!weighted)
+        return total.possible > 0 ? (total.earned / total.possible) * 100 : null;
+      let result = 0;
+      let weight = 0;
+      for (const category of categories) {
+        const points = byCategory.get(category.name);
+        if (points && points.possible > 0 && category.weight > 0) {
+          result += (points.earned / points.possible) * category.weight;
+          weight += category.weight;
+        }
+      }
+      return weight > 0 ? (result / weight) * 100 : null;
+    },
+  };
+}
+
 export function calculate(
   course: Pick<Course, "assignments" | "categories">,
 ): number | null {
-  const active = course.assignments.filter(
-    (a) =>
-      !a.excluded &&
-      !a.emptyPossible &&
-      a.earned !== null &&
-      Number.isFinite(a.earned) &&
-      Number.isFinite(a.possible) &&
-      a.possible >= 0,
-  );
-  if (!active.length) return null;
-  const totals = new Map<string, { earned: number; possible: number }>();
-  for (const a of active) {
-    const t = totals.get(a.category) ?? { earned: 0, possible: 0 };
-    t.earned += a.earned!;
-    t.possible += a.possible;
-    totals.set(a.category, t);
-  }
-  if (!course.categories.some((c) => c.weight > 0)) {
-    const earned = active.reduce((s, a) => s + a.earned!, 0),
-      possible = active.reduce((s, a) => s + a.possible, 0);
-    return possible > 0 ? (earned / possible) * 100 : null;
-  }
-  let result = 0,
-    weight = 0;
-  for (const c of course.categories) {
-    const t = totals.get(c.name);
-    if (t && t.possible > 0 && c.weight > 0) {
-      result += (t.earned / t.possible) * c.weight;
-      weight += c.weight;
-    }
-  }
-  return weight > 0 ? (result / weight) * 100 : null;
+  const grade = gradeAccumulator(course.categories);
+  for (const task of course.assignments) grade.add(task);
+  return grade.score();
 }
 export function letter(score: number | null): string {
   if (score === null) return "—";
@@ -128,8 +146,9 @@ export function trend(course: Course): number[] {
         ? first - second
         : 0;
     });
-  return ordered.map(
-    (_, i) =>
-      calculate({ ...course, assignments: ordered.slice(0, i + 1) }) ?? 0,
-  );
+  const grade = gradeAccumulator(course.categories);
+  return ordered.map((task) => {
+    grade.add(task);
+    return grade.score() ?? 0;
+  });
 }
