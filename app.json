@@ -26,6 +26,15 @@
       "versions": [
         {
           "version": "1.0.0",
+          "buildVersion": "26",
+          "date": "2026-11-28",
+          "downloadURL": "https://github.com/jacobxhoang/schoolity/releases/download/ios-build-26.1-1d08bc9/Schoolity.ipa",
+          "size": 816711,
+          "minOSVersion": "17.0",
+          "sha256": "d554c3a5a02dbbfcbdc1b1c2010aaafb003f172f612333f52ff44470c9a552cc"
+        },
+        {
+          "version": "1.0.0",
           "buildVersion": "24",
           "date": "2026-11-19",
           "downloadURL": "https://github.com/jacobxhoang/schoolity/releases/download/ios-build-24.1-9997f9b/Schoolity.ipa",
