@@ -1411,11 +1411,11 @@
                         </div>
                         {#if invalidEarned}<small
                             class="score-hint"
-                            id={earnedHint}>Enter a number for points earned.</small
+                            id={earnedHint}>Enter earned points.</small
                           >{/if}
                         {#if invalidPossible}<small
                             class="score-hint"
-                            id={possibleHint}>Enter a number for points possible.</small
+                            id={possibleHint}>Enter possible points.</small
                           >{/if}{:else}{a.earned === null ? "—" : a.earned}
                         <span class="muted">/ {a.possible}</span>{/if}</td
                     ><td data-label="Grade"
