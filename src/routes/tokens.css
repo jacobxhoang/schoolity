@@ -111,9 +111,9 @@
   -moz-osx-font-smoothing: grayscale;
 }
 
-/* Only the values that change. The aliases above resolve through these, so
-   restating them here would give the same palette a second place to drift. */
-.dark {
+/* Set the palette where its aliases resolve and where the browser paints
+   the viewport. The signed-out shell never carries the dark class. */
+:root:has(.app-shell.dark) {
   color-scheme: dark;
   --canvas: #111113;
   --panel: #1a1a1d;

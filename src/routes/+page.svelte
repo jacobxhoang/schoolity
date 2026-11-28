@@ -125,7 +125,9 @@
     privacyOpen = $state(false),
     accountOpen = $state(false),
     inboxFilter = $state(""),
-    dark = $state(false);
+    theme = $state<"light" | "dark" | null>(null),
+    systemDark = $state(false);
+  const dark = $derived(theme === null ? systemDark : theme === "dark");
   let isMobile = $state(false),
     showPassword = $state(false);
   let lastRefresh = $state<number | null>(null),
@@ -955,8 +957,12 @@
     };
   }
   function toggleTheme() {
-    dark = !dark;
-    localStorage.setItem("schoolity_theme", dark ? "dark" : "light");
+    theme = dark ? "light" : "dark";
+    try {
+      localStorage.setItem("schoolity_theme", theme);
+    } catch {
+      // The theme still applies when browser storage is blocked.
+    }
   }
   $effect(() => {
     if (
@@ -1022,10 +1028,18 @@
     } catch {
       /* Normal network loading works without local storage. */
     }
-    const storedTheme = localStorage.getItem("schoolity_theme");
-    dark = storedTheme
-      ? storedTheme === "dark"
-      : window.matchMedia("(prefers-color-scheme: dark)").matches;
+    const colorQuery = window.matchMedia("(prefers-color-scheme: dark)");
+    const updateSystemTheme = () => {
+      systemDark = colorQuery.matches;
+    };
+    updateSystemTheme();
+    colorQuery.addEventListener("change", updateSystemTheme);
+    try {
+      const storedTheme = localStorage.getItem("schoolity_theme");
+      if (storedTheme === "light" || storedTheme === "dark") theme = storedTheme;
+    } catch {
+      // Follow the system theme when browser storage is blocked.
+    }
     const mq = window.matchMedia("(max-width:760px)");
     const resize = () => {
       isMobile = mq.matches;
@@ -1049,6 +1063,7 @@
     else if (sessionData.retrySavedSignIn) void restoreSavedSignIn();
     return () => {
       motionQuery.removeEventListener("change", updateMotion);
+      colorQuery.removeEventListener("change", updateSystemTheme);
       mq.removeEventListener("change", resize);
       window.removeEventListener("popstate", back);
       window.removeEventListener("pageshow", returned);
