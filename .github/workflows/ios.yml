@@ -21,7 +21,6 @@ on:
 
 permissions:
   contents: read
-  actions: read
 
 concurrency:
   group: ios-tests-${{ github.workflow }}-${{ github.ref }}
@@ -97,14 +96,19 @@ jobs:
         run: |
           set -eo pipefail
           python3 -u CI/boot-simulator.py "$SIMULATOR_ID" 2>&1 | tee build/simulator.log
+      - name: Download shared simulator tests
+        if: matrix.suite != 'Unit'
+        id: shared
+        continue-on-error: true
+        uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
+        with:
+          name: simulator-tests
+          path: ${{ runner.temp }}/shared-tests
       - name: Load the test products for this run
         if: matrix.suite != 'Unit'
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          if gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" \
-            --name simulator-tests --dir "$RUNNER_TEMP/shared-tests"; then
+          if [[ "${{ steps.shared.outcome }}" == success ]]; then
             mkdir -p DerivedData/Build/Products
             tar -C DerivedData/Build/Products -xzf "$RUNNER_TEMP/shared-tests/simulator-tests.tar.gz"
           else
