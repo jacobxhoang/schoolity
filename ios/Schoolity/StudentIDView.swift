@@ -2,7 +2,19 @@ import SwiftUI
 import CoreImage.CIFilterBuiltins
 
 enum StudentIDBarcode {
+    /// One context for every barcode, and the last image kept, because building
+    /// a context per render stalled the screen each time it came back into view
+    /// — including the pop back to Account from a Settings submenu.
+    private static let context = CIContext()
+    private static var cached: (value: String, width: Int, height: Int, image: CGImage)?
+
     static func image(for value: String, width: Int, height: Int) -> CGImage? {
+        // Round the requested width down, so a layout pass a few points wider
+        // still reuses the bars instead of rendering them again.
+        let pixelWidth = max(0, width / 32 * 32)
+        if let cached, cached.value == value, cached.width == pixelWidth, cached.height == height {
+            return cached.image
+        }
         // Encode the exact district value, never strip leading zeros or silently
         // replace characters. Code 128 supports printable ASCII student numbers.
         guard !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
@@ -15,12 +27,14 @@ enum StudentIDBarcode {
         filter.barcodeHeight = 32
         guard let output = filter.outputImage else { return nil }
         let extent = output.extent.integral
-        let scaleX = Int(floor(CGFloat(width) / extent.width))
+        let scaleX = Int(floor(CGFloat(pixelWidth) / extent.width))
         let scaleY = Int(floor(CGFloat(height) / extent.height))
         guard scaleX >= 1, scaleY >= 1 else { return nil }
         let opaque = output.composited(over: CIImage(color: .white).cropped(to: extent))
             .transformed(by: CGAffineTransform(scaleX: CGFloat(scaleX), y: CGFloat(scaleY)))
-        return CIContext().createCGImage(opaque, from: opaque.extent)
+        guard let image = context.createCGImage(opaque, from: opaque.extent) else { return nil }
+        cached = (value, pixelWidth, height, image)
+        return image
     }
 }
 

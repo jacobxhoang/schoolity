@@ -12,7 +12,6 @@ struct GradebookView: View {
 }
 
 private struct GradebookContent: View, Equatable {
-    @State private var customizingCourse: Course?
     @State private var recentAssignments: [RecentAssignment] = []
     let book: Gradebook?
     let isLoading: Bool
@@ -57,10 +56,6 @@ private struct GradebookContent: View, Equatable {
                                 CourseRow(course: course)
                             }
                             .accessibilityIdentifier("course-\(course.id)")
-                            .simultaneousGesture(
-                                LongPressGesture(minimumDuration: 0.4)
-                                    .onEnded { _ in customizingCourse = course }
-                            )
                         }
                     }
                 } header: {
@@ -119,9 +114,6 @@ private struct GradebookContent: View, Equatable {
         }
         .navigationDestination(for: RecentAssignment.self) { item in
             CourseDetailView(course: item.course, reveal: item.assignment.id)
-        }
-        .sheet(item: $customizingCourse) { course in
-            ClassAppearanceSheet(title: course.name)
         }
         .refreshable { await refresh(nil) }
     }
