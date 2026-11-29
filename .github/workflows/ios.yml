@@ -27,7 +27,45 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  build:
+    name: Build simulator tests
+    runs-on: macos-15
+    timeout-minutes: 12
+    outputs:
+      artifact_id: ${{ steps.upload.outputs.artifact-id }}
+      developer_dir: ${{ steps.products.outputs.developer_dir }}
+    defaults:
+      run:
+        working-directory: ios
+        shell: bash
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - run: bash CI/prepare-xcode.sh
+      - name: Compile and pack simulator test products
+        id: products
+        run: |
+          set -euo pipefail
+          xcodebuild build-for-testing -project Schoolity.xcodeproj -scheme Schoolity \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath DerivedData \
+            ARCHS="$(uname -m)" CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual
+          # Preserve app permissions and framework symlinks across runners.
+          tar -C DerivedData/Build/Products -czf "$RUNNER_TEMP/simulator-tests.tar.gz" .
+          echo "developer_dir=$DEVELOPER_DIR" >> "$GITHUB_OUTPUT"
+      - id: upload
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: simulator-tests-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/simulator-tests.tar.gz
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+
   test:
+    needs: build
+    env:
+      DEVELOPER_DIR: ${{ needs.build.outputs.developer_dir }}
     name: Run iPhone tests (${{ matrix.suite }})
     strategy:
       fail-fast: false
@@ -43,8 +81,6 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-      - name: Prepare Xcode project
-        run: bash CI/prepare-xcode.sh
       - name: Select an iPhone for the installed simulator SDK
         run: |
           set -euo pipefail
@@ -76,26 +112,21 @@ jobs:
           with open(os.environ["GITHUB_ENV"], "a") as env:
               env.write(f"SIMULATOR_ID={udid}\n")
           PY
-      - name: Build test targets while the simulator starts
+      - name: Start the simulator
+        run: xcrun simctl boot "$SIMULATOR_ID" || xcrun simctl list devices booted | grep -F "$SIMULATOR_ID"
+      - name: Download compiled tests while the simulator starts
+        uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
+        with:
+          artifact-ids: ${{ needs.build.outputs.artifact_id }}
+          merge-multiple: true
+          path: ${{ runner.temp }}
+      - name: Prepare simulator and compiled tests
         timeout-minutes: 12
         run: |
           set -euo pipefail
-          python3 -u CI/boot-simulator.py "$SIMULATOR_ID" > build/simulator.log 2>&1 &
-          boot_pid=$!
-          trap 'kill "$boot_pid" 2>/dev/null || true' EXIT
-
-          xcodebuild build-for-testing -project Schoolity.xcodeproj -scheme Schoolity \
-            -destination 'generic/platform=iOS Simulator' -derivedDataPath DerivedData \
-            ARCHS="$(uname -m)" CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual \
-            | tee build/build-for-testing.log
-
-          if ! wait "$boot_pid"; then
-            cat build/simulator.log
-            exit 1
-          fi
-          trap - EXIT
-          cat build/simulator.log
-
+          mkdir -p DerivedData/Build/Products
+          tar -C DerivedData/Build/Products -xzf "$RUNNER_TEMP/simulator-tests.tar.gz"
+          python3 -u CI/boot-simulator.py "$SIMULATOR_ID" 2>&1 | tee build/simulator.log
           shopt -s nullglob
           runs=(DerivedData/Build/Products/*.xctestrun)
           if [[ ${#runs[@]} -ne 1 ]]; then
