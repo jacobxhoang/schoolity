@@ -84,6 +84,7 @@ final class SchoolityUITests: XCTestCase {
         XCTAssertEqual(app.tabBars.buttons.count, 5)
         capture("gradebook")
         course.tap()
+        XCTAssertTrue(app.staticTexts["School grade"].waitForExistence(timeout: 5))
         reveal(app.staticTexts["Grade history"], in: app)
         capture("course")
         let addScore = app.buttons["Add hypothetical score"]
@@ -212,7 +213,6 @@ final class SchoolityUITests: XCTestCase {
         XCTAssertTrue(table.exists)
         XCTAssertTrue(app.staticTexts["Term"].exists)
         XCTAssertTrue(app.staticTexts["Course Title (ID)"].exists)
-        capture("history-category-columns")
         XCTAssertTrue(app.staticTexts["Credit Completed"].exists)
         capture("history-category-credit-columns")
     }
@@ -236,15 +236,11 @@ final class SchoolityUITests: XCTestCase {
         capture("accessible-course")
     }
 
-    func testScheduleDocumentsAndAccount() {
+    func testDocumentsAndAccount() {
         let app = XCUIApplication()
         app.launchArguments = ["--ui-testing"]
         app.launch()
-        XCTAssertTrue(app.tabBars.buttons["Schedule"].waitForExistence(timeout: 10))
-        app.tabBars.buttons["Schedule"].tap()
-        XCTAssertTrue(app.descendants(matching: .any)["schedule-period-sample-math"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["M,T,W,Th,F"].exists)
-        capture("schedule")
+        XCTAssertTrue(app.tabBars.buttons["Records"].waitForExistence(timeout: 10))
         XCTAssertFalse(app.tabBars.buttons["Documents"].exists)
         app.tabBars.buttons["Records"].tap()
         let documents = app.staticTexts["Documents"]
@@ -263,18 +259,6 @@ final class SchoolityUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Sign out"].isHittable)
     }
 
-    func testRecordsExposeStudentInformation() {
-        let app = XCUIApplication()
-        app.launchArguments = ["--ui-testing"]
-        app.launch()
-        XCTAssertTrue(app.tabBars.buttons["Records"].waitForExistence(timeout: 10))
-        app.tabBars.buttons["Records"].tap()
-        XCTAssertTrue(app.staticTexts["Student Info"].waitForExistence(timeout: 5))
-        app.staticTexts["Student Info"].tap()
-        XCTAssertTrue(studentName(in: app).waitForExistence(timeout: 5))
-        capture("student-info")
-    }
-
     func testScheduleAndRecordsScreenshots() {
         let app = XCUIApplication()
         app.launchArguments = ["--ui-testing"]
@@ -283,6 +267,7 @@ final class SchoolityUITests: XCTestCase {
         XCTAssertTrue(app.tabBars.buttons["Schedule"].waitForExistence(timeout: 10))
         app.tabBars.buttons["Schedule"].tap()
         XCTAssertTrue(app.descendants(matching: .any)["schedule-period-sample-math"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["M,T,W,Th,F"].exists)
         capture("parity-schedule")
 
         app.tabBars.buttons["Records"].tap()
