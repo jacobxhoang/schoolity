@@ -173,6 +173,26 @@ enum GradeMath {
         return "\(score.formatted(.number.precision(.fractionLength(2)).locale(SchoolityNumber.locale)))%"
     }
 
+    /// A district grade, printed with the precision the district reports: a
+    /// whole number has no decimals, one decimal keeps one, and a district
+    /// figure never carries more than two. The estimate beside it stays at the
+    /// website's two decimals.
+    static func districtPercent(_ score: Double?) -> String {
+        guard let score, score.isFinite else { return "—" }
+        let digits = districtDecimals(score)
+        return "\(score.formatted(.number.precision(.fractionLength(digits)).locale(SchoolityNumber.locale)))%"
+    }
+
+    /// The fewest decimals, up to two, that write the score exactly.
+    static func districtDecimals(_ score: Double) -> Int {
+        guard score.isFinite else { return 2 }
+        for digits in 0...2 {
+            let scaled = score * pow(10.0, Double(digits))
+            if abs(scaled - scaled.rounded()) < 0.000000001 { return digits }
+        }
+        return 2
+    }
+
     static func shortDate(_ value: String) -> String {
         guard let parsed = date(value) else { return value }
         return parsed.formatted(.dateTime.month(.abbreviated).day())

@@ -352,10 +352,29 @@ final class SchoolityUITests: XCTestCase {
         XCTAssertTrue(app.tabBars.buttons["Account"].waitForExistence(timeout: 10))
         app.tabBars.buttons["Account"].tap()
         XCTAssertTrue(app.staticTexts["Sample Student"].waitForExistence(timeout: 5))
-        for _ in 0..<3 where !app.staticTexts["studentID.number"].isHittable { app.swipeUp() }
-        XCTAssertTrue(app.staticTexts["studentID.number"].waitForExistence(timeout: 5))
-        XCTAssertEqual(app.staticTexts["studentID.number"].label, "Student ID, 00012345")
-        if !app.staticTexts["studentID.number"].isHittable { app.swipeUp() }
+
+        let number = app.staticTexts["studentID.number"]
+        XCTAssertTrue(number.waitForExistence(timeout: 5))
+        XCTAssertEqual(number.label, "Student ID, 00012345")
+
+        // The card must sit clear of the navigation bar and the floating tab
+        // bar; a row scrolled under either clips the barcode in the screenshot.
+        let card = app.descendants(matching: .any).matching(identifier: "studentID.card").firstMatch
+        let list = app.collectionViews.firstMatch
+        let navBar = app.navigationBars.firstMatch
+        let tabBar = app.tabBars.firstMatch
+        func fits() -> Bool {
+            guard card.exists else { return false }
+            let frame = card.frame
+            return !frame.isEmpty && frame.minY >= navBar.frame.maxY - 1 && frame.maxY <= tabBar.frame.minY + 1
+        }
+        // Short drags keep a fling from carrying the barcode past the top.
+        for _ in 0..<12 where !fits() {
+            let start = list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6))
+            start.press(forDuration: 0.05, thenDragTo: list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45)))
+        }
+        XCTAssertTrue(fits(), "The student ID card is not fully on screen")
+
         let image = try XCTUnwrap(XCUIScreen.main.screenshot().image.cgImage)
         let request = VNDetectBarcodesRequest()
         request.revision = VNDetectBarcodesRequestRevision1

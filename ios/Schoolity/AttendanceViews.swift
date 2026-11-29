@@ -137,10 +137,12 @@ struct AttendancePeriodRow: View {
                     .font(SchoolityText.caption)
                     .foregroundStyle(SchoolityPalette.muted)
                 Spacer(minLength: 8)
-                Text(period.status.isEmpty ? "Status not provided" : period.status)
-                    .font(SchoolityText.meta.weight(.semibold))
-                    .foregroundStyle(SchoolityPalette.ink)
-                    .multilineTextAlignment(.trailing)
+                if !period.status.isEmpty {
+                    Text(period.status)
+                        .font(SchoolityText.meta.weight(.semibold))
+                        .foregroundStyle(SchoolityPalette.ink)
+                        .multilineTextAlignment(.trailing)
+                }
             }
             Text(period.course.isEmpty ? "Course not provided" : period.course)
                 .font(.subheadline)

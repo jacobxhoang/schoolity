@@ -60,6 +60,8 @@ struct StudentIDSection: View {
                 }
                 .padding(16)
                 .background(.white, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .accessibilityElement(children: .contain)
+                .accessibilityIdentifier("studentID.card")
             } else if store.isLoadingProfile {
                 ProgressView("Loading student ID…").frame(maxWidth: .infinity, minHeight: 180)
             } else {

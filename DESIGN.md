@@ -24,7 +24,7 @@ The web sign-in surface holds its light palette on the signed-out shell rather t
 - Web navigation mirrors the iPhone's tabs: Gradebook and Schedule first, then Records (Student Info, Attendance, Course History, Documents), then Messages (Inbox). Documents are records, not messages, on both surfaces.
 - Long-press is never the only path to class customization: the course screen carries a Customize action in its toolbar, and a schedule row shows a paintbrush control beside its period.
 - The gradebook's course rows show Schoolity estimates; the district's grade appears on the course screen beside the estimate.
-- On iOS the course screen names both figures plainly — School grade and Schoolity estimate — without the web's About estimates disclosure.
+- On iOS the course screen names both figures plainly — School grade and Schoolity estimate — without the web's About estimates disclosure. The school grade keeps the district's own precision: a whole number, one decimal, or two, never padded with a figure the district did not report.
 - A hypothetical reset can be undone in one tap on the web, and a score above the points possible says so next to the figure without blocking the trial.
 - Section failures name the section and keep the retry beside them. They are pinned above the section's content, so a refresh that fails while stale grades are still on screen says so without scrolling. A section that is still loading shows its placeholder rather than an empty card.
 - Spacing follows the 4 point ramp in `SchoolitySpace`: card padding, page gutters and row insets read from it, so a row does not invent its own rhythm.

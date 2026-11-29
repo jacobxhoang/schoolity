@@ -100,6 +100,17 @@ final class GradeMathTests: XCTestCase {
         XCTAssertEqual(GradeMath.input(0), "0")
     }
 
+    func testDistrictGradeKeepsTheReportedPrecision() {
+        XCTAssertEqual(GradeMath.districtPercent(95), "95%")
+        XCTAssertEqual(GradeMath.districtPercent(95.5), "95.5%")
+        XCTAssertEqual(GradeMath.districtPercent(95.61), "95.61%")
+        XCTAssertEqual(GradeMath.districtPercent(0), "0%")
+        XCTAssertEqual(GradeMath.districtPercent(nil), "—")
+        XCTAssertEqual(GradeMath.districtDecimals(100), 0)
+        XCTAssertEqual(GradeMath.districtDecimals(92.5), 1)
+        XCTAssertEqual(GradeMath.districtDecimals(92.25), 2)
+    }
+
     func testRejectedCredentialsAndExpiredSessionsHaveDifferentRecovery() {
         let login = PortalFailure.response(status: 401, signingIn: true, message: nil)
         XCTAssertTrue(login.localizedDescription.contains("username and password"))

@@ -112,7 +112,7 @@ struct CourseDetailView: View {
     private var schoolGradeFigure: some View {
         GradeFigure(
             label: "School grade",
-            value: GradeMath.percent(original.official)
+            value: GradeMath.districtPercent(original.official)
         )
     }
 
