@@ -107,6 +107,13 @@ final class DistrictPortalTests: XCTestCase {
         XCTAssertEqual(escaped.first?.title, "the page")
     }
 
+    func testMessageBodyInsideSerializedResponse() throws {
+        let body = ["messageText": #"<a href="https://example.org/form">Form</a>"#]
+        let data = try JSONSerialization.data(withJSONObject: body)
+        let links = DistrictPortal.links(inJSON: ["result": String(decoding: data, as: UTF8.self)])
+        XCTAssertEqual(links, [MessageLink(title: "Form", href: "https://example.org/form")])
+    }
+
     @MainActor
     func testMobileTokenRejectionAndSignOutRemoveAccess() async throws {
         let client = portal(profileStatus: 401)

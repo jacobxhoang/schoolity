@@ -73,7 +73,13 @@ struct MessageLink: Codable, Hashable, Identifiable {
     }
 }
 
+struct MessageBodyPart: Codable, Hashable {
+    var text: String
+    var href: String?
+}
+
 struct SchoolEvent: Codable, Hashable {
+    var bodyParts: [MessageBodyPart]?
     var id: String?
     var filename: String?
     var author: String?

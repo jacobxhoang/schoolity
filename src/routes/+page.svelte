@@ -1763,7 +1763,14 @@
                     >
                     <div class="mail-content">
                       <small>{item.date}</small>
-                      <p>{item.detail || "No message content."}</p>
+                      <p>
+                        {#if item.bodyParts}{#each item.bodyParts as part}{#if part.href}<a
+                                href={part.href}
+                                target="_blank"
+                                rel="noopener noreferrer">{part.text}</a
+                              >{:else}{part.text}{/if}{/each}{:else}{item.detail ||
+                            "No message content."}{/if}
+                      </p>
                       {#if item.attachments?.length}<section
                           class="mail-attachments"
                           aria-label="Message attachments"

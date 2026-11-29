@@ -27,3 +27,37 @@ test("missing sender data leaves the title and body usable", () => {
   assert.equal(message.detail, "Message body");
   assert.equal(message.title, "Notice");
 });
+
+test("mail preserves repeated link labels, nested formatting and visible URLs in order", () => {
+  const messageText =
+    '<p><a href="https://example.org/a?x=1&amp;y=2"><b>Here</b></a> or <a href="https://example.org/b">Here</a>. Visit https://example.org/c.</p><script>hidden()</script><a href="javascript:alert(1)">Other</a>';
+  const [message] = events({ inboxItemListings: [{ messageText }] }, "mail");
+  assert.equal(
+    message.detail,
+    "Here or Here. Visit https://example.org/c.\nOther",
+  );
+  assert.deepEqual(
+    message.bodyParts?.filter((part) => part.href),
+    [
+      { text: "Here", href: "https://example.org/a?x=1&y=2" },
+      { text: "Here", href: "https://example.org/b" },
+      { text: "https://example.org/c", href: "https://example.org/c" },
+    ],
+  );
+});
+test("escaped message anchors retain the destination", () => {
+  const [message] = events(
+    {
+      inboxItemListings: [
+        {
+          messageText:
+            "&lt;a href=&quot;https://example.org/form&quot;&gt;Vote&lt;/a&gt;",
+        },
+      ],
+    },
+    "mail",
+  );
+  assert.deepEqual(message.bodyParts, [
+    { text: "Vote", href: "https://example.org/form" },
+  ]);
+});

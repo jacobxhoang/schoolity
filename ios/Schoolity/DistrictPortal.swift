@@ -305,6 +305,11 @@ final class DistrictPortal: SchoolPortal {
     nonisolated static func links(inJSON value: Any) -> [MessageLink] {
         var found: [MessageLink] = []
         if let text = value as? String {
+            let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            if (trimmed.hasPrefix("{") || trimmed.hasPrefix("[")),
+               let nested = try? JSONSerialization.jsonObject(with: Data(trimmed.utf8)) {
+                return links(inJSON: nested)
+            }
             found = links(inText: text)
         } else if let array = value as? [Any] {
             for child in array { found += links(inJSON: child) }

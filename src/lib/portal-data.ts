@@ -6,6 +6,7 @@ import type {
   ScheduleClass,
   ScheduleData,
 } from "./model";
+import { parseFragment, type DefaultTreeAdapterTypes } from "parse5";
 import { decodeHTMLStrict } from "entities";
 export type JsonObject = Record<string, unknown>;
 export function object(value: unknown): JsonObject {
@@ -262,6 +263,49 @@ export function schedule(payload: unknown): ScheduleData {
         0);
   return { terms, currentTerm: current };
 }
+function mailBody(raw: string) {
+  const parts: NonNullable<EventItem["bodyParts"]> = [];
+  function append(text: string, href?: string) {
+    if (!text) return;
+    const previous = parts[parts.length - 1];
+    if (previous && previous.href === href) previous.text += text;
+    else parts.push(href ? { text, href } : { text });
+  }
+  function visit(node: DefaultTreeAdapterTypes.ChildNode, href?: string) {
+    if ("value" in node) {
+      const text = node.value.replace(/\u00a0/g, " ");
+      if (href) return append(text, href);
+      let start = 0;
+      for (const match of text.matchAll(/\bhttps?:\/\/[^\s<>"']+/gi)) {
+        const url = match[0].replace(/[.,;:!?]+$/, "");
+        append(text.slice(start, match.index));
+        append(url, url);
+        start = match.index + url.length;
+      }
+      return append(text.slice(start));
+    }
+    if (
+      !("tagName" in node) ||
+      ["script", "style", "template"].includes(node.tagName)
+    )
+      return;
+    if (node.tagName === "a") {
+      const target = node.attrs
+        .find((attr) => attr.name === "href")
+        ?.value.trim();
+      href = target && /^https?:\/\/[^\s/]+/i.test(target) ? target : undefined;
+    }
+    for (const child of node.childNodes) visit(child, href);
+    if (["br", "p", "div", "li"].includes(node.tagName)) append("\n");
+  }
+  const html =
+    !/<[a-z]/i.test(raw) && /&lt;a\b/i.test(raw) ? displayText(raw) : raw;
+  for (const child of parseFragment(html).childNodes) visit(child);
+  return {
+    detail: parts.map((part) => part.text).join(""),
+    ...(parts.some((part) => part.href) ? { bodyParts: parts } : {}),
+  };
+}
 export function events(payload: unknown, kind: string): EventItem[] {
   const data = object(payload);
   if (kind === "mail")
@@ -286,12 +330,7 @@ export function events(payload: unknown, kind: string): EventItem[] {
         .map((sender) => displayText(sender.details1).trim())
         .filter(Boolean)
         .join(", "),
-      detail: displayText(
-        string(m.messageText)
-          .replace(/<br\s*\/?\s*>/gi, "\n")
-          .replace(/<\/(?:p|div|li)>/gi, "\n")
-          .replace(/<[^>]*>/g, " "),
-      ),
+      ...mailBody(string(m.messageText)),
       date: string(m.sendDateTimeFormattedShort ?? m.sendDateTime),
     }));
   if (kind === "schedule") {

@@ -58,6 +58,7 @@ export interface ScheduleData {
   currentTerm: number;
 }
 export interface EventItem {
+  bodyParts?: { text: string; href?: string }[];
   author?: string;
   id?: string;
   filename?: string;

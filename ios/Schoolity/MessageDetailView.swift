@@ -92,6 +92,19 @@ struct MessageDetailView: View {
     /// sit on. A label the body no longer contains becomes a link row instead,
     /// so an address is never dropped.
     private var bodyText: (text: AttributedString, unmatched: [MessageLink]) {
+        if let parts = message.bodyParts {
+            var text = AttributedString("")
+            var displayed = Set<String>()
+            for part in parts {
+                var run = AttributedString(part.text)
+                if let href = part.href, let url = MessageLink(title: part.text, href: href).url {
+                    run.link = url
+                    displayed.insert(href)
+                }
+                text.append(run)
+            }
+            return (text, links.filter { !displayed.contains($0.href) })
+        }
         var text = AttributedString(message.detail.isEmpty ? "This message has no text." : message.detail)
         var unmatched: [MessageLink] = []
         for link in links {
