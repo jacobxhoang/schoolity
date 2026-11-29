@@ -5,6 +5,7 @@ build
 .vercel
 .env*
 .impeccable
+docs
 ios
 .github
 

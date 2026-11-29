@@ -1,14 +1,11 @@
 import type { SubjectDetails } from "./records";
 
-/** Share preloads and clicks, and prevent an older overview repopulating the cache. */
+/** Share in-flight requests and discard responses from an earlier overview. */
 export class HistorySubjectCache {
   private values = new Map<string, SubjectDetails>();
   private pending = new Map<string, Promise<SubjectDetails>>();
   private revision = 0;
 
-  has(id: string) {
-    return this.values.has(id);
-  }
   clear() {
     this.revision++;
     this.values.clear();

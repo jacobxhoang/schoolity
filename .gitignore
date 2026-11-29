@@ -6,7 +6,6 @@ build/
 !.env.example
 ios/Schoolity-Info.plist
 ios/DerivedData/
-ios/build/
 ios/TestResults/
 **/xcuserdata/
 *.xcuserstate

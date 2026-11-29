@@ -9,16 +9,16 @@ const details: SubjectDetails = {
   inProgress: [],
 };
 
-test("a subject click shares its active preload and later uses the cached result", async () => {
+test("subject requests share an in-flight fetch and reuse its result", async () => {
   const cache = new HistorySubjectCache();
   let calls = 0;
   const fetch = async () => {
     calls++;
     return details;
   };
-  const preload = cache.load("english", fetch);
-  assert.equal(cache.load("english", fetch), preload);
-  assert.deepEqual(await preload, details);
+  const pending = cache.load("english", fetch);
+  assert.equal(cache.load("english", fetch), pending);
+  assert.deepEqual(await pending, details);
   assert.deepEqual(await cache.load("english", fetch), details);
   assert.equal(calls, 1);
 });
@@ -30,7 +30,6 @@ test("a failed subject remains retryable", async () => {
       throw new Error("Temporary failure");
     }),
   );
-  assert.equal(cache.has("english"), false);
   assert.deepEqual(await cache.load("english", async () => details), details);
 });
 

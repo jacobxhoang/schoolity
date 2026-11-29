@@ -45,7 +45,7 @@ An independent student dashboard for one district, combining a school portal wit
 - District-specific rounding, dropped scores, standards-based grading, and custom policies may differ from Schoolity's estimates. Preserve the distinction between district-reported and calculated grades.
 - The server receives credentials during sign-in and, only when the student selects the web **Keep me signed in** option (off by default), stores them encrypted with AES-256-GCM in shared storage for up to 30 days. Signing out deletes the saved copy and every linked session. It holds access tokens in memory locally or in shared Redis storage on Vercel for the district session’s lifetime (up to 30 days) and uses an HTTP-only, SameSite=Lax browser session cookie. Restarting a local server invalidates its in-memory sessions.
 - Anonymous HTML shows the login screen. School-data requests require a valid server session. Responses are marked no-store; displayed school data is held in page memory. Only the color-theme preference is saved in local storage.
-- Vercel deployment uses shared Upstash Redis sessions, saved sign-ins, and login limits; local development uses in-memory sessions. Deployment settings are in DEPLOYMENT.md.
+- Vercel deployment uses shared Upstash Redis sessions, saved sign-ins, and login limits; local development uses in-memory sessions. See the [deployment guide](docs/deployment.md) for settings.
 - The project license is not yet selected. Dependency licenses remain applicable. Do not claim formal clean-room provenance or legal clearance; the implementer previously inspected the reference repositories.
 
 ## Brand Commitments

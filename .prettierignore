@@ -10,6 +10,5 @@ build/
 package-lock.json
 ios/Schoolity/Resources/
 ios/DerivedData/
-ios/build/
 ios/TestResults/
 **/*.xcodeproj/
