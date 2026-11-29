@@ -30,14 +30,6 @@ struct CustomizationView: View {
                     Label("Privacy & Connection", systemImage: "hand.raised.fill")
                 }
             }
-
-            Section {
-                GradeNotificationSettings()
-            } header: {
-                Text("Notifications")
-            } footer: {
-                Text("Get alerts for newly graded assignments. Checks run while Schoolity is open and when iOS allows background refresh. Reopen and unlock Schoolity after a restart to resume checks.")
-            }
         }
         .schoolityList()
         .navigationTitle("Settings")
@@ -52,48 +44,6 @@ struct CustomizationView: View {
             case .privacy: PrivacyView()
             }
         }
-    }
-}
-
-private struct GradeNotificationSettings: View {
-    @Environment(GradeNotifications.self) private var notifications
-    @Environment(\.openURL) private var openURL
-    @Environment(\.scenePhase) private var scenePhase
-    @State private var requesting = false
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Toggle("Graded assignments", isOn: Binding(
-                get: { notifications.enabled },
-                set: { value in
-                    requesting = true
-                    Task { await notifications.setEnabled(value); requesting = false }
-                }
-            ))
-            .disabled(requesting)
-            .accessibilityIdentifier("settings.gradeNotifications")
-
-            if requesting {
-                ProgressView("Requesting permission…")
-                    .font(SchoolityText.meta)
-            }
-            if notifications.permissionDenied {
-                Text("Notifications are blocked in iOS Settings.")
-                    .font(SchoolityText.meta)
-                    .foregroundStyle(SchoolityPalette.muted)
-                Button("Open notification settings") {
-                    if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
-                }
-                .font(.subheadline.weight(.medium))
-                .frame(minHeight: 44)
-            }
-            if let error = notifications.error {
-                Text(error)
-                    .font(SchoolityText.meta)
-                    .foregroundStyle(SchoolityPalette.muted)
-            }
-        }
-        .task(id: scenePhase) { await notifications.refreshPermission() }
     }
 }
 

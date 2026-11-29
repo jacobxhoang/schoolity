@@ -1,5 +1,4 @@
 import SwiftUI
-import BackgroundTasks
 import Foundation
 
 @main
@@ -7,7 +6,6 @@ struct SchoolityApp: App {
     @Environment(\.scenePhase) private var scenePhase
     @State private var store = AppStore()
     @State private var customization = CustomizationStore()
-    @State private var gradeNotifications = GradeNotifications.shared
     var body: some Scene {
         WindowGroup {
             ZStack {
@@ -31,29 +29,12 @@ struct SchoolityApp: App {
             .tint(SchoolityStyle.accent)
             .environment(store)
             .environment(customization)
-            .environment(gradeNotifications)
             .preferredColorScheme(customization.colorScheme)
             .task { if scenePhase == .active { await store.start() } }
-            .task(id: gradeNotifications.enabled && scenePhase == .active && store.access == .signedIn) {
-                guard gradeNotifications.enabled, scenePhase == .active, store.access == .signedIn else { return }
-                await gradeNotifications.refreshPermission()
-                while !Task.isCancelled {
-                    await store.checkForGradedAssignments()
-                    do { try await Task.sleep(for: .seconds(120)) }
-                    catch { return }
-                }
-            }
             .onChange(of: scenePhase) { _, phase in
-                if phase == .background {
-                    store.enterBackground()
-                    if store.access == .signedIn { gradeNotifications.scheduleRefresh() }
-                }
+                if phase == .background { store.enterBackground() }
                 if phase == .active { Task { await store.enterForeground(); await store.start() } }
             }
-        }
-        .backgroundTask(.appRefresh(GradeNotifications.refreshID)) {
-            await gradeNotifications.scheduleRefresh()
-            await store.checkForGradedAssignments()
         }
     }
 

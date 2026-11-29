@@ -175,8 +175,6 @@ final class SchoolityUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Grade Colors"].exists)
         XCTAssertTrue(app.staticTexts["Class Names and Icons"].exists)
         XCTAssertTrue(app.staticTexts["Accent Color"].exists)
-        reveal(app.switches["settings.gradeNotifications"], in: app)
-        XCTAssertEqual(app.switches["settings.gradeNotifications"].value as? String, "0")
         capture("customization-settings")
         reveal(app.staticTexts["Grade Colors"], in: app, towardTop: true)
         app.staticTexts["Grade Colors"].tap()

@@ -45,12 +45,35 @@ struct StudentProfile: Codable {
     var studentId: String?
 }
 
-struct MailAttachment: Codable, Identifiable {
+struct MailAttachment: Codable, Identifiable, Hashable {
     var id: String
     var filename: String
 }
 
-struct SchoolEvent: Codable {
+/// A link the district wrote into a message. The bundled parser keeps a
+/// message's words but not its addresses, so the app pairs the addresses it
+/// reads from the district's HTML with the words the message screen shows.
+struct MessageLink: Codable, Hashable, Identifiable {
+    var id: String { href }
+    /// The words the message shows where the link sits.
+    var title: String
+    /// The address as the district wrote it, so a target this app cannot open
+    /// is still shown instead of dropped.
+    var href: String
+
+    /// The address only when it points at the web; a relative or scripted
+    /// target is listed by its text and never opened.
+    var url: URL? {
+        let trimmed = href.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, trimmed.count <= 2048,
+              let url = URL(string: trimmed),
+              let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https",
+              let host = url.host, !host.isEmpty else { return nil }
+        return url
+    }
+}
+
+struct SchoolEvent: Codable, Hashable {
     var id: String?
     var filename: String?
     var author: String?
@@ -58,6 +81,8 @@ struct SchoolEvent: Codable {
     var title: String
     var detail: String
     var date: String
+    /// Filled in after decoding; the district payload has no key for it.
+    var links: [MessageLink]?
 }
 
 enum SchoolResource: String, CaseIterable {

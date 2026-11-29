@@ -35,7 +35,7 @@ final class AppStore {
     private var generation = UUID()
     private var started = false
     private var backgrounded = false
-    private var checkingForGradeNotifications = false
+    private var messageLinksByID: [String: [MessageLink]] = [:]
     private var savedSessionNeedsUnlock = false
     private var historyGeneration = UUID()
     private var historyPreloadTask: Task<Void, Never>?
@@ -183,7 +183,6 @@ final class AppStore {
     }
 
     private func lockWorkspace() {
-        GradeNotifications.shared.cancelPending()
         unlocker.cancel()
         client.forgetSession()
         clearWorkspace()
@@ -203,7 +202,6 @@ final class AppStore {
     }
 
     func usePasswordInstead() {
-        GradeNotifications.shared.cancelPending()
         unlocker.cancel()
         client.clear()
         #if DEBUG
@@ -251,42 +249,12 @@ final class AppStore {
             guard ticket == generation else { return }
             gradebook = next
             lastUpdated["grades"] = Date.now
-            await observeGradedAssignments(next)
         } catch {
             guard ticket == generation, !PortalFailure.isCancellation(error) else { return }
             handle(error)
             gradeError = error.localizedDescription
         }
         if profile == nil, access == .signedIn, ticket == generation { await loadProfile() }
-    }
-
-    private func observeGradedAssignments(_ book: Gradebook) async {
-        guard access == .signedIn,
-              let account = client.notificationAccountID ?? profile?.studentId.map(GradingSnapshot.hash) else { return }
-        await GradeNotifications.shared.observe(book, account: account)
-    }
-
-    // Check the current period independently of the period being viewed. Use
-    // only the active session; never prompt for Face ID during background work.
-    func checkForGradedAssignments() async {
-        guard access == .signedIn, GradeNotifications.shared.enabled,
-              !checkingForGradeNotifications, !Task.isCancelled else { return }
-        #if DEBUG
-        if usingUITestData { return }
-        #endif
-        let ticket = generation
-        checkingForGradeNotifications = true
-        defer { if ticket == generation { checkingForGradeNotifications = false } }
-        do {
-            let current: Gradebook = try await client.read("grades", term: nil)
-            try Task.checkCancellation()
-            guard ticket == generation, access == .signedIn else { return }
-            if gradebook?.currentTerm == current.currentTerm { gradebook = current }
-            await observeGradedAssignments(current)
-        } catch {
-            guard ticket == generation, !PortalFailure.isCancellation(error) else { return }
-            handle(error)
-        }
     }
 
     /// Owned by the signed-in workspace's task, so sign-out cancels the group.
@@ -481,6 +449,18 @@ final class AppStore {
         }
     }
 
+    /// The links of one message, read from the district's own message body the
+    /// first time the message screen asks. The inbox listing can arrive with a
+    /// message's words but without its addresses.
+    func links(forMessage id: String) async -> [MessageLink] {
+        guard access == .signedIn, !id.isEmpty else { return [] }
+        if let cached = messageLinksByID[id] { return cached }
+        guard let links = try? await client.messageLinks(id: id),
+              !links.isEmpty, access == .signedIn else { return [] }
+        messageLinksByID[id] = links
+        return links
+    }
+
     func download(id: String, filename: String, messageID: String? = nil) async throws -> URL {
         let ticket = generation
         do {
@@ -499,7 +479,6 @@ final class AppStore {
     func signOut() async {
         guard !signingOut else { return }
         signingOut = true
-        GradeNotifications.shared.cancelPending()
         // Clear visible records immediately; block a new login until revocation finishes.
         reset()
         try? await client.signOut()
@@ -517,7 +496,6 @@ final class AppStore {
     }
 
     private func reset() {
-        GradeNotifications.shared.cancelPending()
         clearWorkspace()
         savedSessionNeedsUnlock = false
         isUnlocking = false
@@ -527,7 +505,7 @@ final class AppStore {
 
     private func clearWorkspace() {
         generation = UUID()
-        checkingForGradeNotifications = false
+        messageLinksByID = [:]
         clearHistorySubjects()
         gradebook = nil
         profile = nil

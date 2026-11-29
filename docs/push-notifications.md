@@ -1,6 +1,6 @@
 # Closed-app notification service — groundwork, not activated
 
-The current released iOS app uses local notifications with opportunistic background checks. This server groundwork does not activate remote notifications by itself. The iOS app still needs APNs device registration, secure enrollment/revocation UI, and a push-enabled signed build. Those changes remain pending compatible Apple Developer credentials. Normal iOS grade and record requests continue going directly to StudentVUE.
+The iPhone app ships no notification feature: no local alerts and no background grade checks. This server groundwork does not activate remote notifications by itself. The iOS app would still need APNs device registration, secure enrollment/revocation UI, and a push-enabled signed build. Those changes remain pending compatible Apple Developer credentials. Normal iOS grade and record requests continue going directly to StudentVUE.
 
 ## Required access
 

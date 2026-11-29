@@ -19,7 +19,6 @@ final class DistrictPortal: SchoolPortal {
     private var memoryEpoch = UUID()
     private var historyCache: (overview: Any, fetched: Date)?
     var savedSignIn: SavedSessionInfo? { SessionVault.info() }
-    var notificationAccountID: String? { token?.accountID }
     private let session: URLSession
     private let redirects = DistrictRedirects()
 
@@ -34,6 +33,11 @@ final class DistrictPortal: SchoolPortal {
 
     func clear() { identity = UUID(); forgetSession(); SessionVault.clear() }
     func forgetSession() { token = nil; memoryEpoch = UUID(); historyCache = nil }
+
+    /// The saved session's account identifier: a hash, never the username.
+    private static func hash(_ value: String) -> String {
+        SHA256.hash(data: Data(value.utf8)).map { String(format: "%02x", $0) }.joined()
+    }
     private func expireSession() {
         token = nil
         if let info = savedSignIn, !info.legacy, info.canRenew == false { SessionVault.clear() }
@@ -42,7 +46,7 @@ final class DistrictPortal: SchoolPortal {
     func restoreSession(context: LAContext?, requiresUnlock: Bool) throws -> Bool {
         guard var saved = try SessionVault.load(context: context) else { clear(); return false }
         if saved.accountID == nil, let username = saved.username {
-            saved.accountID = GradingSnapshot.hash(username.lowercased())
+            saved.accountID = Self.hash(username.lowercased())
             try SessionVault.save(saved, requiresUnlock: requiresUnlock)
         }
         if let info = savedSignIn, info.legacy || (requiresUnlock && !info.requiresUnlock) {
@@ -142,7 +146,7 @@ final class DistrictPortal: SchoolPortal {
         let saved = SavedSession(value: value, expires: Date.now.addingTimeInterval(lifetime),
                                  username: protectSession ? username : nil, password: protectSession ? password : nil,
                                  district: true, webCookie: cookies.isEmpty ? nil : cookies,
-                                 accountID: SHA256.hash(data: Data(username.lowercased().utf8)).map { String(format: "%02x", $0) }.joined())
+                                 accountID: Self.hash(username.lowercased()))
         guard account == identity, epoch == memoryEpoch else { throw CancellationError() }
         try SessionVault.save(saved, requiresUnlock: protectSession)
         historyCache = nil
@@ -221,7 +225,160 @@ final class DistrictPortal: SchoolPortal {
             }
         }
         let normalized = try await parse("normalize", ["resource": resource, "payload": payload])
+        if resource == "mail" {
+            var messages = try JSONDecoder().decode([SchoolEvent].self, from: normalized)
+            let found = Self.messageLinks(in: payload)
+            if !found.isEmpty {
+                for index in messages.indices {
+                    let id = messages[index].id?.lowercased() ?? ""
+                    let title = messages[index].title.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+                    if let match = found.first(where: { !id.isEmpty && $0.id == id }) {
+                        messages[index].links = match.links
+                    } else if let match = found.first(where: { !title.isEmpty && $0.title == title }) {
+                        messages[index].links = match.links
+                    } else if found.count == messages.count {
+                        // The listing and the decoded messages share the
+                        // district's order, so a message whose id the parser
+                        // rewrote still finds the links that belong to it.
+                        messages[index].links = found[index].links
+                    }
+                }
+            }
+            guard let value = messages as? T else {
+                throw PortalFailure.message("Schoolity couldn’t read the district’s messages.")
+            }
+            return value
+        }
         return try JSONDecoder().decode(T.self, from: normalized)
+    }
+
+    /// The links of each district message, kept with the message's id and
+    /// subject so the decoded message can claim its own.
+    nonisolated static func messageLinks(in payload: Any) -> [(id: String, title: String, links: [MessageLink])] {
+        return listingRows(in: payload).compactMap { listing in
+            var found: [MessageLink] = []
+            for value in listing.values {
+                guard let text = value as? String else { continue }
+                found += links(inText: text)
+            }
+            var seen = Set<String>()
+            let distinct = found.filter { seen.insert($0.href).inserted }
+            guard !distinct.isEmpty else { return nil }
+            let id = (listing["smMessageGU"] as? String ?? listing["smMsgPersonGU"] as? String ?? "").lowercased()
+            let title = plainText(listing["subject"] as? String ?? "").lowercased()
+            return (id: id, title: title, links: distinct)
+        }
+    }
+
+    /// The message rows, wherever the district nests them.
+    nonisolated static func listingRows(in payload: Any) -> [[String: Any]] {
+        if let object = payload as? [String: Any] {
+            if let rows = object["inboxItemListings"] as? [[String: Any]] { return rows }
+            if let row = object["inboxItemListings"] as? [String: Any] { return [row] }
+            for value in object.values {
+                let found = listingRows(in: value)
+                if !found.isEmpty { return found }
+            }
+        } else if let array = payload as? [Any] {
+            for value in array {
+                let found = listingRows(in: value)
+                if !found.isEmpty { return found }
+            }
+        }
+        return []
+    }
+
+    /// The links of one message, read from the district's own message body.
+    /// The listing's text keeps a message's words but can arrive without the
+    /// addresses, so the screen asks for the body when it has none.
+    func messageLinks(id: String) async throws -> [MessageLink] {
+        guard !id.isEmpty else { return [] }
+        let (data, _) = try await exchange("GetSynergyMailIGetMessageBody", parameters: [
+            "smMessageGU": id, "messageGU": id, "smMsgPersonGU": id,
+            "childIntID": 0, "languageCode": "1"
+        ])
+        guard let object = try? JSONSerialization.jsonObject(with: data, options: .fragmentsAllowed) else { return [] }
+        return Self.links(inJSON: object)
+    }
+
+    /// Links found anywhere in a district body envelope, in reading order.
+    nonisolated static func links(inJSON value: Any) -> [MessageLink] {
+        var found: [MessageLink] = []
+        if let text = value as? String {
+            found = links(inText: text)
+        } else if let array = value as? [Any] {
+            for child in array { found += links(inJSON: child) }
+        } else if let object = value as? [String: Any] {
+            for child in object.values { found += links(inJSON: child) }
+        }
+        var seen = Set<String>()
+        return found.filter { seen.insert($0.href).inserted }
+    }
+
+    /// A district string as markup, whether the district sends it as markup or
+    /// escaped inside another string.
+    nonisolated static func links(inText text: String) -> [MessageLink] {
+        let decoded = decodeEntities(text)
+        var found: [MessageLink] = []
+        if text.range(of: "<a", options: .caseInsensitive) != nil { found += links(inHTML: text) }
+        if decoded != text, decoded.range(of: "<a", options: .caseInsensitive) != nil {
+            found += links(inHTML: decoded)
+        }
+        var seen = Set<String>()
+        return found.filter { seen.insert($0.href).inserted }
+    }
+
+    /// The anchors of a district message, in the order the message writes them,
+    /// with any web address the markup carries but does not anchor.
+    nonisolated static func links(inHTML html: String) -> [MessageLink] {
+        guard let anchor = try? NSRegularExpression(
+            pattern: "<a\\b[^>]*?href\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)'|([^\\s>\"']+))[^>]*>(.*?)</a\\s*>",
+            options: [.caseInsensitive, .dotMatchesLineSeparators]) else { return [] }
+        let source = decodeEntities(html) as NSString
+        var links: [MessageLink] = []
+        var seen = Set<String>()
+        for match in anchor.matches(in: source as String, range: NSRange(location: 0, length: source.length)) {
+            guard match.numberOfRanges > 4 else { continue }
+            let href = plainText((1...3).lazy
+                .map { match.range(at: $0) }
+                .first { $0.location != NSNotFound }
+                .map { source.substring(with: $0) } ?? "")
+            guard !href.isEmpty, seen.insert(href).inserted else { continue }
+            let label = plainText(source.substring(with: match.range(at: 4)))
+            links.append(MessageLink(title: label.isEmpty ? href : label, href: href))
+        }
+        if links.isEmpty, let urls = try? NSRegularExpression(pattern: "https?://[^\\s\"'<>]+", options: [.caseInsensitive]) {
+            let text = source as String
+            for match in urls.matches(in: text, range: NSRange(location: 0, length: source.length)) {
+                let href = source.substring(with: match.range)
+                    .trimmingCharacters(in: CharacterSet(charactersIn: ".,;:)"))
+                guard !href.isEmpty, seen.insert(href).inserted else { continue }
+                links.append(MessageLink(title: "", href: href))
+            }
+        }
+        return links
+    }
+
+    /// The entities a district fragment uses, decoded once.
+    nonisolated static func decodeEntities(_ value: String) -> String {
+        let entities = [("&nbsp;", " "), ("&quot;", "\""), ("&#39;", "'"), ("&apos;", "'"),
+                        ("&lt;", "<"), ("&gt;", ">"), ("&#x27;", "'"), ("&amp;", "&")]
+        var text = value
+        for (entity, replacement) in entities {
+            text = text.replacingOccurrences(of: entity, with: replacement, options: .caseInsensitive)
+        }
+        return text
+    }
+
+    /// The words of a district fragment: tags removed, the entities the
+    /// district writes decoded, and runs of space collapsed.
+    nonisolated static func plainText(_ value: String) -> String {
+        var text = decodeEntities(value)
+        if let tags = try? NSRegularExpression(pattern: "<[^>]*>", options: [.dotMatchesLineSeparators]) {
+            text = tags.stringByReplacingMatches(in: text, range: NSRange(location: 0, length: (text as NSString).length),
+                                                 withTemplate: "")
+        }
+        return text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
     }
 
     func readHistorySubject(_ id: String) async throws -> SubjectDetails {

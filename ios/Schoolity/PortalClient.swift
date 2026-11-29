@@ -4,7 +4,6 @@ import LocalAuthentication
 @MainActor
 protocol SchoolPortal: AnyObject {
     var savedSignIn: SavedSessionInfo? { get }
-    var notificationAccountID: String? { get }
     func restoreSession(context: LAContext?, requiresUnlock: Bool) throws -> Bool
     func renewSession(context: LAContext) async throws -> Bool
     func forgetSession()
@@ -13,12 +12,14 @@ protocol SchoolPortal: AnyObject {
     func signIn(username: String, password: String, protectSession: Bool) async throws
     func signOut() async throws
     func read<T: Decodable>(_ resource: String, term: Int?) async throws -> T
+    func messageLinks(id: String) async throws -> [MessageLink]
     func readHistorySubject(_ id: String) async throws -> SubjectDetails
     func download(id: String, filename: String, messageID: String?) async throws -> URL
 }
 
 extension SchoolPortal {
-    var notificationAccountID: String? { nil }
+    /// A portal that cannot fetch a message body offers no links.
+    func messageLinks(id: String) async throws -> [MessageLink] { [] }
 }
 
 enum PortalFailure: LocalizedError {

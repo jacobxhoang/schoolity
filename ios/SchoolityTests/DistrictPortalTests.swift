@@ -86,6 +86,27 @@ final class DistrictPortalTests: XCTestCase {
         XCTAssertTrue(connected)
     }
 
+    func testMessageLinksKeepWebAddressesFromDistrictHTML() {
+        let payload: [String: Any] = ["inboxItemListings": [[
+            "smMessageGU": "MSG1",
+            "subject": "Bus page",
+            "messageText": #"<p>Vote for <a href="https://example.org/royalty?a=1&amp;b=2">2026 Homecoming Royalty</a> today.</p><a href='https://example.org/plain'>plain</a><a href="javascript:alert(1)">Not a link</a>"#
+        ]]]
+        let found = DistrictPortal.messageLinks(in: payload)
+        let links = found.first?.links ?? []
+        XCTAssertEqual(links.count, 3)
+        XCTAssertEqual(links.first?.title, "2026 Homecoming Royalty")
+        XCTAssertEqual(links.first?.href, "https://example.org/royalty?a=1&b=2")
+        XCTAssertEqual(links.first?.url?.absoluteString, "https://example.org/royalty?a=1&b=2")
+        XCTAssertEqual(links.last?.title, "Not a link")
+        XCTAssertNil(links.last?.url)
+        XCTAssertEqual(DistrictPortal.plainText("<p>Chapter 4 &amp; 5</p>"), "Chapter 4 & 5")
+        // A body that arrives as escaped markup still yields its address.
+        let escaped = DistrictPortal.links(inText: "&lt;a href=&quot;https://example.org/page&quot;&gt;the page&lt;/a&gt;")
+        XCTAssertEqual(escaped.first?.href, "https://example.org/page")
+        XCTAssertEqual(escaped.first?.title, "the page")
+    }
+
     @MainActor
     func testMobileTokenRejectionAndSignOutRemoveAccess() async throws {
         let client = portal(profileStatus: 401)

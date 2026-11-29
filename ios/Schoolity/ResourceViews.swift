@@ -79,6 +79,9 @@ struct ResourceView: View {
         .schoolityList()
         .navigationTitle(resource.title)
         .schoolityNavigationChrome()
+        .navigationDestination(for: SchoolEvent.self) { message in
+            MessageDetailView(message: message)
+        }
         .task { await store.load(resource) }
         .refreshable { await store.load(resource, refresh: true) }
         .searchable(
@@ -93,62 +96,7 @@ struct ResourceView: View {
     }
 
     private func mailRow(_ item: SchoolEvent, key: String) -> some View {
-        DisclosureGroup {
-            VStack(alignment: .leading, spacing: 16) {
-                HairlineDivider()
-                if !item.date.isEmpty {
-                    Text(item.date)
-                        .font(SchoolityText.caption)
-                        .foregroundStyle(SchoolityPalette.faint)
-                }
-                Text(item.detail.isEmpty ? "No message text." : item.detail)
-                    .font(.subheadline)
-                    .foregroundStyle(SchoolityPalette.ink)
-                    .textSelection(.enabled)
-                    .fixedSize(horizontal: false, vertical: true)
-                if let attachments = item.attachments, !attachments.isEmpty {
-                    VStack(alignment: .leading, spacing: 0) {
-                        Text("Attachments")
-                            .font(SchoolityText.meta.weight(.semibold))
-                            .foregroundStyle(SchoolityPalette.ink)
-                            .padding(.bottom, 8)
-                        ForEach(Array(attachments.enumerated()), id: \.element.id) { attachmentIndex, attachment in
-                            let rowKey = "mail-\(key)-\(attachmentIndex)"
-                            if attachmentIndex > 0 { HairlineDivider() }
-                            Button {
-                                download(id: attachment.id, filename: attachment.filename, messageID: item.id, key: rowKey)
-                            } label: {
-                                HStack(spacing: 12) {
-                                    IconTile(symbol: "paperclip", size: 32, background: .field)
-                                    Text(attachment.filename)
-                                        .font(.subheadline)
-                                        .foregroundStyle(SchoolityPalette.ink)
-                                        .multilineTextAlignment(.leading)
-                                    Spacer(minLength: 8)
-                                    if pendingDownload == rowKey {
-                                        ProgressView().accessibilityLabel("Downloading")
-                                    } else {
-                                        Text("Open")
-                                            .font(SchoolityText.caption.weight(.semibold))
-                                            .foregroundStyle(SchoolityPalette.ink)
-                                            .padding(.horizontal, 10)
-                                            .padding(.vertical, 5)
-                                            .background(SchoolityPalette.field, in: Capsule())
-                                    }
-                                }
-                                .frame(minHeight: 44)
-                                .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                            .disabled(pendingDownload != nil || attachment.id.isEmpty || (item.id ?? "").isEmpty)
-                            .accessibilityHint("Download attachment, then preview or share")
-                        }
-                    }
-                    .padding(.top, 2)
-                }
-            }
-            .padding(.bottom, 6)
-        } label: {
+        NavigationLink(value: item) {
             HStack(spacing: 12) {
                 IconTile(symbol: "envelope.fill", size: 36, background: .field)
                 VStack(alignment: .leading, spacing: 4) {
@@ -166,9 +114,8 @@ struct ResourceView: View {
                 Spacer(minLength: 0)
             }
             .frame(minHeight: 44)
-            .contentShape(Rectangle())
         }
-        .tint(SchoolityPalette.muted)
+        .accessibilityIdentifier("message-\(key)")
     }
 
     private func documentRow(_ item: SchoolEvent, key: String) -> some View {
@@ -208,13 +155,13 @@ struct ResourceView: View {
         .accessibilityHint("Download document, then preview or share")
     }
 
-    private func download(id: String, filename: String, messageID: String? = nil, key: String) {
+    private func download(id: String, filename: String, key: String) {
         guard pendingDownload == nil, !id.isEmpty else { return }
         pendingDownload = key
         Task {
             defer { pendingDownload = nil }
             do {
-                previewURL = try await store.download(id: id, filename: filename, messageID: messageID)
+                previewURL = try await store.download(id: id, filename: filename, messageID: nil)
             } catch {
                 guard !PortalFailure.isCancellation(error) else { return }
                 downloadError = error.localizedDescription
