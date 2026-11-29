@@ -3,7 +3,9 @@ import SwiftUI
 struct CourseDetailView: View {
     @Environment(CustomizationStore.self) private var customization
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let original: Course
+    private let revealsAssignment: String?
     @State private var course: Course
     @State private var sheet: Sheet?
     @State private var showReset = false
@@ -31,62 +33,75 @@ struct CourseDetailView: View {
         }
     }
 
-    init(course: Course) {
+    init(course: Course, reveal assignmentID: String? = nil) {
         original = course
+        revealsAssignment = assignmentID
         _course = State(initialValue: course)
+        _expandedAssignmentIDs = State(initialValue: assignmentID.map { [$0] } ?? [])
     }
 
     private var changed: Bool { course != original }
 
     var body: some View {
-        List {
-            Section {
-                VStack(alignment: .leading, spacing: 18) {
-                    gradeComparison
-                    GradeHistoryView(course: course).equatable()
-                }
-                .padding(.vertical, 4)
-            }
-
-            Section {
-                Picker("Section", selection: $detailSection) {
-                    ForEach(DetailSection.allCases, id: \.self) { section in
-                        Text(section.rawValue).tag(section)
+        ScrollViewReader { proxy in
+            List {
+                Section {
+                    VStack(alignment: .leading, spacing: 18) {
+                        gradeComparison
+                        GradeHistoryView(course: course).equatable()
                     }
+                    .padding(.vertical, 4)
                 }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-            }
 
-            if detailSection == .assignments {
-                assignmentsSection
-            } else {
-                breakdownSection
+                Section {
+                    Picker("Section", selection: $detailSection) {
+                        ForEach(DetailSection.allCases, id: \.self) { section in
+                            Text(section.rawValue).tag(section)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                }
+
+                if detailSection == .assignments {
+                    assignmentsSection
+                } else {
+                    breakdownSection
+                }
             }
-        }
-        .schoolityList()
-        .navigationTitle(customization.name(for: course.name))
-        .schoolityNavigationChrome()
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button("Customize class", systemImage: "paintbrush") { sheet = .appearance }
-                    .labelStyle(.iconOnly)
+            .schoolityList()
+            .navigationTitle(customization.name(for: course.name))
+            .schoolityNavigationChrome()
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Customize class", systemImage: "paintbrush") { sheet = .appearance }
+                        .labelStyle(.iconOnly)
+                }
             }
-        }
-        .sheet(item: $sheet) { item in
-            switch item {
-            case .score(let assignment):
-                ScoreEditor(
-                    assignment: assignment,
-                    categories: categoryNames,
-                    save: saveAssignment
-                )
-            case .appearance:
-                ClassAppearanceSheet(title: course.name)
+            .sheet(item: $sheet) { item in
+                switch item {
+                case .score(let assignment):
+                    ScoreEditor(
+                        assignment: assignment,
+                        categories: categoryNames,
+                        save: saveAssignment
+                    )
+                case .appearance:
+                    ClassAppearanceSheet(title: course.name)
+                }
             }
-        }
-        .confirmationDialog("Reset all hypothetical changes?", isPresented: $showReset, titleVisibility: .visible) {
-            Button("Reset changes", role: .destructive) { course = original }
+            .confirmationDialog("Reset all hypothetical changes?", isPresented: $showReset, titleVisibility: .visible) {
+                Button("Reset changes", role: .destructive) { course = original }
+            }
+            // The recent list opens this screen for one assignment: let the
+            // list lay out, then bring that row into view, already expanded.
+            .task {
+                guard let revealsAssignment else { return }
+                try? await Task.sleep(for: .milliseconds(120))
+                withAnimation(reduceMotion ? nil : SchoolityMotion.reveal) {
+                    proxy.scrollTo(revealsAssignment, anchor: .center)
+                }
+            }
         }
     }
 
@@ -166,6 +181,7 @@ struct CourseDetailView: View {
                         edit: { sheet = .score(assignment) },
                         remove: removable(assignment) ? { course.assignments.removeAll { $0.id == assignment.id } } : nil
                     )
+                    .id(assignment.id)
                 }
             }
         } header: {

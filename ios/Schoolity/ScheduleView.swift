@@ -140,16 +140,17 @@ private struct ScheduleClassRow: View {
                     .accessibilityLabel("Period \(course.period)")
                     .accessibilityIdentifier("schedule-period-\(course.id)")
             }
-            // Class appearance stays reachable by press and hold, but the row
-            // also shows it, so nobody has to guess the gesture.
-            Button("Customize \(customization.name(for: course.title))", systemImage: "paintbrush") {
-                customizing = true
-            }
-            .labelStyle(.iconOnly)
-            .frame(width: 44, height: 44)
-            .buttonStyle(SchoolityCardButtonStyle())
         }
         .padding(.vertical, 2)
+        // Pressing and holding a class lifts the row and offers Customize class,
+        // the same native menu the gradebook's course rows show. The course
+        // screen's toolbar keeps the discoverable path, and VoiceOver reaches
+        // this action from the row.
+        .contentShape(Rectangle())
+        .contextMenu {
+            Button("Customize class", systemImage: "paintbrush") { customizing = true }
+        }
+        .accessibilityAction(named: "Customize class") { customizing = true }
         .sheet(isPresented: $customizing) { ClassAppearanceSheet(title: course.title) }
     }
 }

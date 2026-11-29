@@ -219,8 +219,9 @@ enum GradeMath {
 }
 
 /// One assignment in the gradebook-wide recent list, tied to its course so the
-/// row can open the same course screen the gradebook uses.
-struct RecentAssignment: Identifiable, Equatable {
+/// row can open the same course screen the gradebook uses, revealing that
+/// assignment's details.
+struct RecentAssignment: Identifiable, Equatable, Hashable {
     let id: String
     let course: Course
     let assignment: Assignment

@@ -22,7 +22,7 @@ The web sign-in surface holds its light palette on the signed-out shell rather t
 - A hypothetical score is accepted only when it reads as a non-negative number. Unreadable input stays in the field with an inline hint and never moves the estimate; web and iPhone behave the same way.
 - The gradebook summary is the mean of the course estimates beside the course count. Name it plainly as the course average; never label it unweighted or imply GPA weighting.
 - Web navigation mirrors the iPhone's tabs: Gradebook and Schedule first, then Records (Student Info, Attendance, Course History, Documents), then Messages (Inbox). Documents are records, not messages, on both surfaces.
-- Long-press is never the only path to class customization: the course screen carries a Customize action in its toolbar, and a schedule row shows a paintbrush control beside its period.
+- Long-press is never the only path to class customization: the course screen carries a Customize action in its toolbar, and holding a schedule class lifts the row and offers "Customize class" — the same native menu the gradebook's course rows show — which VoiceOver also reaches as a row action. The schedule row keeps no paintbrush control.
 - The gradebook's course rows show Schoolity estimates; the district's grade appears on the course screen beside the estimate.
 - On iOS the course screen names both figures plainly — School grade and Schoolity estimate — without the web's About estimates disclosure. The school grade keeps the district's own precision: a whole number, one decimal, or two, never padded with a figure the district did not report.
 - A hypothetical reset can be undone in one tap on the web, and a score above the points possible says so next to the figure without blocking the trial.
@@ -39,7 +39,7 @@ The web sign-in surface holds its light palette on the signed-out shell rather t
 
 ## Screens
 
-Gradebook: compact summary, reporting-period selection, courses, and the existing web recent-assignment sidebar. Both surfaces carry the same summary and recent assignments; iOS presents them as card rows where the web places a sidebar. Its summary is the website's flat panel: a grade ring beside the exact average and the course count. The signed-in iOS canvas is the system's grouped background with secondary grouped panels, so Light, Dark and Increase Contrast follow iOS.
+Gradebook: compact summary, reporting-period selection, courses, and the existing web recent-assignment sidebar. Both surfaces carry the same summary and recent assignments; iOS presents them as card rows where the web places a sidebar, and tapping a recent assignment opens its course with that assignment already expanded and in view. Its summary is the website's flat panel: a grade ring beside the exact average and the course count. The signed-in iOS canvas is the system's grouped background with secondary grouped panels, so Light, Dark and Increase Contrast follow iOS.
 
 Course: clear grade heading, assignments/breakdown control, grade history, and hypothetical editing only in Assignments. Both surfaces put the district's school grade beside the Schoolity estimate; hypothetical changes move only the estimate. Every workspace screen keeps the website's refresh control, count badges, loading placeholders, dismissible failures, and the privacy connection-details disclosure.
 

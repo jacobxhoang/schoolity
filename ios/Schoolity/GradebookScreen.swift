@@ -64,7 +64,7 @@ private struct GradebookContent: View, Equatable {
                         }
                     }
                 } header: {
-                    SectionHeading(title: "Your courses", count: book.courses.count)
+                    SectionHeading(title: "Your courses")
                 }
 
                 Section {
@@ -74,9 +74,10 @@ private struct GradebookContent: View, Equatable {
                             .foregroundStyle(SchoolityPalette.muted)
                     } else {
                         ForEach(recentAssignments) { item in
-                            NavigationLink(value: item.course) {
+                            NavigationLink(value: item) {
                                 RecentAssignmentRow(item: item)
                             }
+                            .accessibilityIdentifier("recent-\(item.id)")
                         }
                     }
                 } header: {
@@ -115,6 +116,9 @@ private struct GradebookContent: View, Equatable {
         .schoolityNavigationChrome()
         .navigationDestination(for: Course.self) { course in
             CourseDetailView(course: course)
+        }
+        .navigationDestination(for: RecentAssignment.self) { item in
+            CourseDetailView(course: item.course, reveal: item.assignment.id)
         }
         .sheet(item: $customizingCourse) { course in
             ClassAppearanceSheet(title: course.name)
