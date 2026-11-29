@@ -1,7 +1,7 @@
 name: iOS IPA
 
-# Builds and uploads the unsigned iPhone app, runs simulator tests, and only
-# then publishes the release. Manual runs stop after the test artifact is ready.
+# Packages the unsigned app and tests in parallel. Publishing requires both.
+# Manual runs build and test without publishing.
 on:
   push:
     branches: [main]
@@ -13,6 +13,10 @@ on:
 
 permissions:
   contents: read
+
+concurrency:
+  group: ios-ipa-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: false
 
 jobs:
   package:
@@ -27,29 +31,8 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-      - name: Select installed stable Xcode
-        run: |
-          set -euo pipefail
-          XCODE_PATH=$(python3 - <<'PY'
-          import glob, re
-          paths = []
-          for path in glob.glob('/Applications/Xcode_*.app'):
-              match = re.fullmatch(r'/Applications/Xcode_([0-9.]+)\.app', path)
-              if match:
-                  paths.append((tuple(map(int, match[1].split('.'))), path))
-          if not paths:
-              raise SystemExit('No stable Xcode installed')
-          print(max(paths)[1])
-          PY
-          )
-          sudo xcode-select -s "$XCODE_PATH/Contents/Developer"
-          xcodebuild -version
-          xcrun swift --version
-      - name: Generate Xcode project
-        run: |
-          set -euo pipefail
-          command -v xcodegen >/dev/null || brew install xcodegen
-          xcodegen generate --spec project.yml
+      - name: Prepare Xcode project
+        run: bash CI/prepare-xcode.sh
       - name: Compile unsigned iPhone archive
         run: |
           set -euo pipefail
@@ -76,8 +59,7 @@ jobs:
           echo "Unsigned iPhone archive, $(du -h build/Schoolity.ipa | cut -f1). Download the artifact and unzip it; sign the IPA before installing." >> "$GITHUB_STEP_SUMMARY"
 
   test:
-    name: Run iPhone tests after IPA upload
-    needs: package
+    name: Run iPhone simulator tests
     uses: ./.github/workflows/ios.yml
     with:
       keep_test_evidence: ${{ inputs.keep_test_evidence || false }}

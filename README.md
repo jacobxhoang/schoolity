@@ -2,7 +2,7 @@
 
 An independently implemented student dashboard for Anoka-Hennepin. A valid StudentVUE login is required to access the workspace. There is no demo entry point.
 
-The native SwiftUI iPhone app is in [`ios/`](ios/README.md) and opens from `ios/Schoolity.xcodeproj`, which is ready for the simulator. On pushes to `main`, the **iOS IPA** GitHub Actions workflow packages and uploads the unsigned app, runs simulator tests, then publishes a release only if the tests pass. The **iOS** workflow runs simulator tests for pull requests and can be started manually. SideStore, Feather, and AltStore users can add the [app source](app.json). See the [iPhone build instructions](ios/README.md) for Xcode, signing, and installation requirements.
+The native SwiftUI iPhone app is in [`ios/`](ios/README.md) and opens from `ios/Schoolity.xcodeproj`, which is ready for the simulator. On pushes to `main`, the **iOS IPA** GitHub Actions workflow packages the unsigned app and runs simulator tests in parallel. It publishes a release after both succeed. The **iOS** workflow runs simulator tests for pull requests and can be started manually. SideStore, Feather, and AltStore users can add the [app source](app.json). See the [iPhone build instructions](ios/README.md) for Xcode, signing, and installation requirements.
 
 ## Run locally
 

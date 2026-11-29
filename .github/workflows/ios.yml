@@ -23,7 +23,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ios-${{ github.ref }}
+  group: ios-tests-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -39,92 +39,84 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-      - name: Select installed stable Xcode
+      - name: Prepare Xcode project
+        run: bash CI/prepare-xcode.sh
+      - name: Select an iPhone for the installed simulator SDK
         run: |
           set -euo pipefail
-          XCODE_PATH=$(python3 - <<'PY'
-          import glob, re
-          paths = []
-          for path in glob.glob('/Applications/Xcode_*.app'):
-              match = re.fullmatch(r'/Applications/Xcode_([0-9.]+)\.app', path)
-              if match:
-                  paths.append((tuple(map(int, match[1].split('.'))), path))
-          if not paths:
-              raise SystemExit('No stable Xcode installed')
-          print(max(paths)[1])
-          PY
-          )
-          sudo xcode-select -s "$XCODE_PATH/Contents/Developer"
-          xcodebuild -version
-          xcrun swift --version
-      - name: Generate Xcode project
-        run: |
-          set -euo pipefail
-          command -v xcodegen >/dev/null || brew install xcodegen
-          xcodegen generate --spec project.yml
-      - name: Prepare test output
-        run: mkdir -p build
-      - name: Select and boot an available iPhone
-        run: |
-          set -euo pipefail
+          mkdir -p build TestResults
           xcrun simctl list devices available --json > build/devices.json
-          DEVICE_ID=$(python3 - <<'PY'
-          import json, re
-          devices = json.load(open('build/devices.json'))['devices']
+          SDK_VERSION=$(xcrun --sdk iphonesimulator --show-sdk-version)
+          python3 - "$SDK_VERSION" <<'PY'
+          import json, os, re, sys
+
+          sdk = tuple(map(int, sys.argv[1].split(".")))
+          devices = json.load(open("build/devices.json"))["devices"]
           matches = []
           for runtime, entries in devices.items():
-              if '.iOS-' not in runtime:
+              match = re.search(r"\.iOS-(\d+(?:-\d+)+)$", runtime)
+              if not match:
                   continue
-              version = tuple(map(int, re.findall(r'\d+', runtime.split('.iOS-')[1])))
+              version = tuple(map(int, match[1].split("-")))
+              if version[:2] > sdk[:2] or version[0] < 17:
+                  continue
               for device in entries:
-                  if device.get('isAvailable') and device['name'].startswith('iPhone'):
-                      matches.append((version, device['name'], device['udid']))
+                  name = device["name"]
+                  if device.get("isAvailable") and name.startswith("iPhone"):
+                      matches.append((version, name == "iPhone SE (3rd generation)",
+                                      device.get("state") == "Booted", name, device["udid"]))
           if not matches:
-              raise SystemExit('No iPhone simulator installed on this runner')
-          print(max(matches)[2])
+              raise SystemExit(f"No available iPhone runtime compatible with SDK {sys.argv[1]}.")
+          version, _, _, name, udid = max(matches)
+          print(f"Using {name} on iOS {'.'.join(map(str, version))} ({udid})")
+          with open(os.environ["GITHUB_ENV"], "a") as env:
+              env.write(f"SIMULATOR_ID={udid}\n")
           PY
-          )
-          echo "SIMULATOR_ID=$DEVICE_ID" >> "$GITHUB_ENV"
-          xcrun simctl boot "$DEVICE_ID" || true
-          xcrun simctl bootstatus "$DEVICE_ID" -b
-          xcrun simctl status_bar "$DEVICE_ID" override --time '9:41' --dataNetwork wifi --wifiMode active --wifiBars 3 --batteryState charged --batteryLevel 100
-          xcrun simctl ui "$DEVICE_ID" appearance light
+      - name: Build test targets while the simulator starts
+        timeout-minutes: 12
+        run: |
+          set -euo pipefail
+          python3 -u CI/boot-simulator.py "$SIMULATOR_ID" > build/simulator.log 2>&1 &
+          boot_pid=$!
+          trap 'kill "$boot_pid" 2>/dev/null || true' EXIT
+
+          xcodebuild build-for-testing -project Schoolity.xcodeproj -scheme Schoolity \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath DerivedData \
+            ARCHS="$(uname -m)" CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual \
+            | tee build/build-for-testing.log
+
+          if ! wait "$boot_pid"; then
+            cat build/simulator.log
+            exit 1
+          fi
+          trap - EXIT
+          cat build/simulator.log
+
+          shopt -s nullglob
+          runs=(DerivedData/Build/Products/*.xctestrun)
+          if [[ ${#runs[@]} -ne 1 ]]; then
+            echo "Expected one .xctestrun, found ${#runs[@]}." >&2
+            exit 1
+          fi
+          echo "XCTESTRUN=${runs[0]}" >> "$GITHUB_ENV"
+          xcrun simctl status_bar "$SIMULATOR_ID" override --time '9:41' --dataNetwork wifi --wifiMode active --wifiBars 3 --batteryState charged --batteryLevel 100
+          xcrun simctl ui "$SIMULATOR_ID" appearance light
+          xcrun simctl ui "$SIMULATOR_ID" content_size large
       - name: Run calculator, session and decoding tests
-        run: |
-          set -euo pipefail
-          xcodebuild test -project Schoolity.xcodeproj -scheme Schoolity \
-            -destination "platform=iOS Simulator,id=$SIMULATOR_ID" \
-            -derivedDataPath DerivedData -resultBundlePath TestResults/Unit.xcresult \
-            -only-testing:SchoolityTests -parallel-testing-enabled NO \
-            CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual \
-            | tee build/unit-tests.log
+        run: bash CI/run-simulator-tests.sh Unit unit-tests -only-testing:SchoolityTests
       - name: Run native interaction and screenshot tests
-        run: |
-          set -euo pipefail
-          xcodebuild test -project Schoolity.xcodeproj -scheme Schoolity \
-            -destination "platform=iOS Simulator,id=$SIMULATOR_ID" \
-            -derivedDataPath DerivedData -resultBundlePath TestResults/Light.xcresult \
-            -only-testing:SchoolityUITests -parallel-testing-enabled NO \
-            CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual \
-            | tee build/ui-light.log
+        run: bash CI/run-simulator-tests.sh Light ui-light -only-testing:SchoolityUITests
       - name: Check Dark Mode and large text
         run: |
           set -euo pipefail
           xcrun simctl ui "$SIMULATOR_ID" appearance dark
           xcrun simctl ui "$SIMULATOR_ID" content_size accessibility-extra-extra-extra-large
-          xcodebuild test -project Schoolity.xcodeproj -scheme Schoolity \
-            -destination "platform=iOS Simulator,id=$SIMULATOR_ID" \
-            -derivedDataPath DerivedData -resultBundlePath TestResults/Dark.xcresult \
+          bash CI/run-simulator-tests.sh Dark ui-dark \
             -only-testing:SchoolityUITests/SchoolityUITests/testLoginHasNoAnonymousEntry \
             -only-testing:SchoolityUITests/SchoolityUITests/testAccessibilityGradebookAndCourse \
             -only-testing:SchoolityUITests/SchoolityUITests/testScheduleAndRecordsScreenshots \
             -only-testing:SchoolityUITests/SchoolityUITests/testSavedSignInCanUnlock \
-            -only-testing:SchoolityUITests/SchoolityUITests/testStudentIDShowsBarcodeAndDistrictNumber \
-            -parallel-testing-enabled NO \
-            CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual \
-            | tee build/ui-dark.log
-          grep -Eq 'Executed [1-9][0-9]* tests?' build/ui-dark.log
-          xcrun simctl ui "$SIMULATOR_ID" content_size large
+            -only-testing:SchoolityUITests/SchoolityUITests/testStudentIDShowsBarcodeAndDistrictNumber
       - name: Summarize test failures
         if: failure()
         run: |
@@ -145,11 +137,11 @@ jobs:
               print("- " + str(failure.get("testName", "unknown")) + ": " + str(failure.get("failureText", "")) + where)' |
                 tee -a /tmp/failure-details.txt || true
             done
-            for log in build/ui-light.log build/ui-dark.log; do
+            for log in build/build-for-testing.log build/simulator.log build/unit-tests.log build/ui-light.log build/ui-dark.log; do
               [ -f "$log" ] || continue
               echo "### $(basename "$log") failures"
               echo '```'
-              grep -E "Test Case .* failed|error:|Failing tests:" "$log" | tail -60 || true
+              tail -60 "$log"
               echo '```'
             done
           } >> "$GITHUB_STEP_SUMMARY"
@@ -163,13 +155,13 @@ jobs:
             echo "::error title=Failing iOS tests::$FAILED $DETAILS"
           fi
       - name: Export course and settings previews
-        if: success()
+        continue-on-error: true
         run: |
           mkdir -p build/previews
           xcrun xcresulttool export attachments --path TestResults/Light.xcresult --output-path build/previews/Light
           xcrun xcresulttool export attachments --path TestResults/Dark.xcresult --output-path build/previews/Dark
       - name: Upload interface previews
-        if: success()
+        continue-on-error: true
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
           name: Schoolity-interface-previews
