@@ -180,7 +180,14 @@ final class SchoolityUITests: XCTestCase {
         app.staticTexts["Grade Colors"].tap()
         let enabled = app.switches["Use custom grade colors"]
         XCTAssertTrue(enabled.waitForExistence(timeout: 5))
-        enabled.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+        XCTAssertEqual(enabled.value as? String, "0")
+        // SwiftUI can expose both the labeled List row and its native switch.
+        // Tap the control at its accessibility hit point once navigation settles.
+        let innerSwitch = enabled.switches.firstMatch
+        let control = innerSwitch.exists ? innerSwitch : enabled
+        let hittable = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hittable == true"), object: control)
+        XCTAssertEqual(XCTWaiter.wait(for: [hittable], timeout: 5), .completed)
+        control.tap()
         let turnedOn = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "1"), object: enabled)
         XCTAssertEqual(XCTWaiter.wait(for: [turnedOn], timeout: 5), .completed)
         XCTAssertTrue(app.buttons["Save"].isEnabled)
