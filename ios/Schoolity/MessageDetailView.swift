@@ -77,8 +77,11 @@ struct MessageDetailView: View {
         .navigationTitle("Message")
         .schoolityNavigationChrome()
         .quickLookPreview($previewURL)
+        // The parser now keeps a message's links with its words. Only a message
+        // that arrives without them asks the district for its body.
         .task {
-            guard message.links?.isEmpty != false, let id = message.id, !id.isEmpty else { return }
+            guard message.bodyParts == nil, message.links?.isEmpty != false,
+                  let id = message.id, !id.isEmpty else { return }
             fetchedLinks = await store.links(forMessage: id)
         }
         .alert("Download failed", isPresented: Binding(get: { downloadError != nil }, set: { if !$0 { downloadError = nil } })) {
@@ -99,6 +102,8 @@ struct MessageDetailView: View {
                 var run = AttributedString(part.text)
                 if let href = part.href, let url = MessageLink(title: part.text, href: href).url {
                     run.link = url
+                    run.foregroundColor = .blue
+                    run.underlineStyle = .single
                     displayed.insert(href)
                 }
                 text.append(run)
@@ -114,6 +119,8 @@ struct MessageDetailView: View {
                 continue
             }
             text[range].link = url
+            text[range].foregroundColor = .blue
+            text[range].underlineStyle = .single
         }
         return (text, unmatched)
     }
@@ -135,7 +142,8 @@ struct MessageDetailView: View {
         VStack(alignment: .leading, spacing: 2) {
             Text(title.isEmpty ? detail : title)
                 .font(.subheadline)
-                .foregroundStyle(SchoolityPalette.ink)
+                .foregroundStyle(Color.blue)
+                .underline()
                 .fixedSize(horizontal: false, vertical: true)
             Text(detail)
                 .font(SchoolityText.caption)
