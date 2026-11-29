@@ -65,7 +65,7 @@ jobs:
       keep_test_evidence: ${{ inputs.keep_test_evidence || false }}
 
   publish-release:
-    name: Publish IPA release
+    name: Publish nightly IPA
     needs: [package, test]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
@@ -86,63 +86,74 @@ jobs:
         with:
           name: Schoolity-IPA
           path: release
-      - name: Publish Schoolity.ipa
+      - name: Publish Schoolity nightly
+        id: nightly
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           COMMIT_SHA: ${{ github.sha }}
-          BUILD_NUMBER: ${{ github.run_number }}
-          BUILD_ATTEMPT: ${{ github.run_attempt }}
         run: |
           set -euo pipefail
-          # Old workflow run numbers already own tags like ios-build-14.1, so
-          # include the commit to keep each release tag unique.
-          tag="ios-build-${BUILD_NUMBER}.${BUILD_ATTEMPT}-${COMMIT_SHA:0:7}"
-          cat > "$RUNNER_TEMP/release-notes.md" <<'NOTES'
-          Native Schoolity iPhone app, packaged automatically. Simulator tests passed before this release was published.
+          tag=nightly
+          ipa=release/Schoolity.ipa
+          test -s "$ipa"
 
-          Connects directly to Anoka-Hennepin StudentVUE. No Schoolity/Vercel server is required. Internet access to the district is required. Older saved server sessions may require one new school sign-in.
-
-          Download **Schoolity.ipa** below. This build is unsigned and requires Apple signing before installation.
-
-          SideStore, Feather, and AltStore users can add the source: https://raw.githubusercontent.com/verityhoangjacob67/schoolity/main/app.json
-          NOTES
-          if gh release view "$tag" >/dev/null 2>&1; then
-            echo "Release $tag already exists; replacing its IPA."
-            gh release upload "$tag" release/Schoolity.ipa --clobber
-          else
-            gh release create "$tag" release/Schoolity.ipa \
-              --target "$COMMIT_SHA" --title "Schoolity iOS - Build ${BUILD_NUMBER}.${BUILD_ATTEMPT}" \
-              --notes-file "$RUNNER_TEMP/release-notes.md" --latest
+          previous=$(git ls-remote --refs origin "refs/tags/$tag" | cut -f1)
+          if [[ -n "$previous" && "$previous" != "$COMMIT_SHA" ]]; then
+            git fetch --no-tags origin "refs/tags/$tag"
+            if git merge-base --is-ancestor "$COMMIT_SHA" FETCH_HEAD; then
+              echo "A newer nightly is already published."
+              exit 0
+            fi
           fi
-          url=$(gh release view "$tag" --json url --jq .url)
-          echo "### [Download Schoolity.ipa]($url)" >> "$GITHUB_STEP_SUMMARY"
+
+          notes="$RUNNER_TEMP/release-notes.md"
+          {
+            printf 'Schoolity iPhone nightly, build %s.%s from commit `%s`.\n\n' \
+              "$GITHUB_RUN_NUMBER" "$GITHUB_RUN_ATTEMPT" "$COMMIT_SHA"
+            printf '%s\n\n' 'Simulator tests passed. The IPA is unsigned and requires Apple signing before installation.'
+            printf 'SideStore, Feather, and AltStore users can add the [app source](https://raw.githubusercontent.com/%s/main/app.json).\n' "$GITHUB_REPOSITORY"
+          } > "$notes"
+
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" "$ipa" --clobber
+            if [[ "$previous" != "$COMMIT_SHA" ]]; then
+              git push --force-with-lease="refs/tags/$tag:$previous" \
+                origin "$COMMIT_SHA:refs/tags/$tag"
+            fi
+            gh release edit "$tag" --title "Schoolity Nightly" --prerelease --notes-file "$notes"
+          else
+            gh release create "$tag" "$ipa" --target "$COMMIT_SHA" \
+              --title "Schoolity Nightly" --prerelease --notes-file "$notes"
+          fi
+
+          download_url="https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/Schoolity.ipa"
+          echo "download_url=$download_url" >> "$GITHUB_OUTPUT"
+          echo "### [Download the nightly IPA]($download_url)" >> "$GITHUB_STEP_SUMMARY"
       - name: Update the SideStore source
+        if: steps.nightly.outputs.download_url != ''
         env:
-          COMMIT_SHA: ${{ github.sha }}
-          BUILD_NUMBER: ${{ github.run_number }}
-          BUILD_ATTEMPT: ${{ github.run_attempt }}
+          DOWNLOAD_URL: ${{ steps.nightly.outputs.download_url }}
         run: |
           set -euo pipefail
-          tag="ios-build-${BUILD_NUMBER}.${BUILD_ATTEMPT}-${COMMIT_SHA:0:7}"
           python3 .github/scripts/update_app_json.py \
             --app-json app.json \
             --ipa release/Schoolity.ipa \
-            --download-url "https://github.com/${GITHUB_REPOSITORY}/releases/download/${tag}/Schoolity.ipa" \
+            --download-url "$DOWNLOAD_URL" \
             --date "$(date -u +%F)"
           if git diff --quiet -- app.json; then
-            echo "app.json already lists this build."
+            echo "app.json already lists this nightly."
             exit 0
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add app.json
-          git commit -m "Update app.json for ${tag}"
+          git commit -m "Update app.json for nightly build $GITHUB_RUN_NUMBER"
           for attempt in 1 2 3; do
             if git push origin HEAD:main; then
               exit 0
             fi
-            echo "Push attempt ${attempt} failed; rebasing onto main." >&2
+            echo "Push attempt $attempt failed; rebasing onto main." >&2
             git fetch origin main
             git rebase origin/main || {
               git rebase --abort

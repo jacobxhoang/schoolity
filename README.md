@@ -52,8 +52,9 @@ Open `ios/Schoolity.xcodeproj` in Xcode for simulator development. See the
 signing builds for a device.
 
 On pushes to `main`, **iOS IPA** packages the unsigned app and runs simulator
-tests in parallel. It publishes a release after both succeed. SideStore, Feather,
-and AltStore users can add the [app source](app.json).
+tests in parallel. It updates the [nightly prerelease](https://github.com/jacobxhoang/schoolity/releases/tag/nightly)
+after both succeed. SideStore, Feather, and AltStore users can add the
+[app source](app.json).
 
 ## Accounts and privacy
 

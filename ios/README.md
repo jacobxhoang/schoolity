@@ -38,17 +38,17 @@ The login and saved-sign-in screens use the website's dark sign-in surface (#111
 
 ## Build on GitHub (works from Windows)
 
-Open the repository's **Actions → iOS IPA → Run workflow** on `main` for a manual build, or **Actions → iOS → Run workflow** for simulator checks. On pushes to `main`, the IPA workflow packages the app and runs simulator checks in parallel. It publishes the IPA after both succeed. Download **Schoolity.ipa** from the [latest release](https://github.com/jacobxhoang/schoolity/releases/latest). A manual **iOS IPA** run uploads the artifact and runs checks without publishing.
+Open the repository's **Actions → iOS IPA → Run workflow** on `main` for a manual build, or **Actions → iOS → Run workflow** for simulator checks. On pushes to `main`, the IPA workflow packages the app and runs simulator checks in parallel. It updates the [nightly prerelease](https://github.com/jacobxhoang/schoolity/releases/tag/nightly) after both succeed. Download **Schoolity.ipa** there. A manual **iOS IPA** run uploads the artifact and runs checks without publishing.
 
-The **iOS IPA** workflow generates the Xcode project, compiles an unsigned Release archive for iPhone, and uploads the IPA artifact. The **iOS** workflow runs unit and native UI tests in parallel with packaging. Only after those tests pass does the release job publish **Schoolity.ipa** from a `main` push. If tests fail, the IPA remains available as a workflow artifact when packaging succeeds. Simulator test builds use local ad-hoc signing and simulator-only Keychain entitlements, so tests exercise real Keychain save/reopen/delete and old-entry migration rather than only mocked storage. This local simulator signature does not sign the release IPA for a physical iPhone. The release is tagged `ios-build-<run>.<attempt>` and marked Latest. The tag targets the packaged commit; reruns create a fresh release. The app's build number follows the workflow run number.
+The **iOS IPA** workflow generates the Xcode project, compiles an unsigned Release archive for iPhone, and uploads the IPA artifact. The **iOS** workflow runs unit and native UI tests in parallel with packaging. Only after those tests pass does the release job publish **Schoolity.ipa** from a `main` push. If tests fail, the IPA remains available as a workflow artifact when packaging succeeds. Simulator test builds use local ad-hoc signing and simulator-only Keychain entitlements, so tests exercise real Keychain save/reopen/delete and old-entry migration rather than only mocked storage. This local simulator signature does not sign the release IPA for a physical iPhone. The rolling `nightly` tag points to the packaged commit. The nightly page and IPA download keep their URLs as new builds replace the asset. The app's build number follows the workflow run number.
 
-Pull requests run only the **iOS** checks. Manual **iOS IPA** runs upload an artifact and run checks without publishing; manual **iOS** runs perform checks only. Build and test jobs have read-only repository access; only the main-branch release job in **iOS IPA** receives permission to create a release. No Apple credentials or repository secrets are needed.
+Pull requests run only the **iOS** checks. Manual **iOS IPA** runs upload an artifact and run checks without publishing; manual **iOS** runs perform checks only. Build and test jobs have read-only repository access; only the main-branch nightly job in **iOS IPA** receives permission to publish a release. No Apple credentials or repository secrets are needed.
 
 The release IPA does not expire with Actions artifacts. The workflow's IPA artifact is kept for seven days; it is the same file published from `main` pushes. Test evidence is retained for one day only on failure, or when **Keep simulator screenshots and test results for one day** is checked for a manual run. No simulator ZIP or archive ZIP is published.
 
 ### SideStore, Feather, and AltStore
 
-Every `main` push that publishes a release adds that build to [`app.json`](../app.json). Add this URL as a source in SideStore, Feather, or AltStore:
+Every published nightly replaces the entry for the rolling IPA in [`app.json`](../app.json). Add this URL as a source in SideStore, Feather, or AltStore:
 
 ```
 https://raw.githubusercontent.com/jacobxhoang/schoolity/main/app.json

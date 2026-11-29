@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Add a published IPA to the AltStore/SideStore/Feather source in app.json.
+"""Update the AltStore/SideStore/Feather source for the published IPA.
 
 The version and build number come from the packaged app's Info.plist, so the
 source always matches what SideStore and Feather actually download.
@@ -67,31 +67,32 @@ def main():
         sys.exit(f"{args.app_json} has no apps entry")
 
     app = apps[0]
-    versions = app.setdefault("versions", [])
-    if any(
-        entry.get("version") == version and entry.get("buildVersion") == build
-        for entry in versions
-    ):
+    versions = app.get("versions", [])
+    entry = {
+        "version": version,
+        "buildVersion": build,
+        "date": args.date,
+        "downloadURL": args.download_url,
+        "size": os.path.getsize(args.ipa),
+        "minOSVersion": args.min_os,
+        "sha256": sha256(args.ipa),
+    }
+    # A rolling URL can describe only the bytes it currently serves. Keep
+    # historical releases listed under their own download URLs.
+    updated = [entry] + [
+        previous
+        for previous in versions
+        if previous.get("downloadURL") != args.download_url
+    ]
+    if updated == versions:
         print(f"{args.app_json} already lists {version} ({build})")
         return
-
-    versions.insert(
-        0,
-        {
-            "version": version,
-            "buildVersion": build,
-            "date": args.date,
-            "downloadURL": args.download_url,
-            "size": os.path.getsize(args.ipa),
-            "minOSVersion": args.min_os,
-            "sha256": sha256(args.ipa),
-        },
-    )
+    app["versions"] = updated
 
     with open(args.app_json, "w", encoding="utf-8") as handle:
         json.dump(data, handle, indent=2)
         handle.write("\n")
-    print(f"Added {version} ({build}) to {args.app_json}")
+    print(f"Updated {args.app_json} for {version} ({build})")
 
 
 if __name__ == "__main__":
