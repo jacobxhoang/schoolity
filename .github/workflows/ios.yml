@@ -28,11 +28,11 @@ concurrency:
 
 jobs:
   test:
-    name: Run iPhone tests (${{ matrix.preview }})
+    name: Run iPhone tests (${{ matrix.suite }})
     strategy:
       fail-fast: false
       matrix:
-        preview: [Light, Dark]
+        suite: [Unit, Light-Grades, Light-Other, Dark]
     runs-on: macos-15
     timeout-minutes: 45
     defaults:
@@ -107,13 +107,37 @@ jobs:
           xcrun simctl ui "$SIMULATOR_ID" appearance light
           xcrun simctl ui "$SIMULATOR_ID" content_size large
       - name: Run calculator, session and decoding tests
-        if: matrix.preview == 'Dark'
+        if: matrix.suite == 'Unit'
         run: bash CI/run-simulator-tests.sh Unit unit-tests -only-testing:SchoolityTests
       - name: Run native interaction and screenshot tests
-        if: matrix.preview == 'Light'
-        run: bash CI/run-simulator-tests.sh Light ui-light -only-testing:SchoolityUITests
+        if: startsWith(matrix.suite, 'Light-')
+        env:
+          SUITE: ${{ matrix.suite }}
+        run: |
+          set -euo pipefail
+          grades=(
+            testGradebookWhatIfAndCollapsedInbox
+            testCourseBreakdownAndExpandableAssignments
+            testReturningFromHomeKeepsTheOpenCourse
+            testCustomizationSettingsAndSavingGradeColors
+            testCourseHistoryCategoryUsesCreditColumns
+            testAccessibilityGradebookAndCourse
+            testStudentIDShowsBarcodeAndDistrictNumber
+          )
+          # The complementary shard automatically picks up new UI tests.
+          if [[ "$SUITE" == Light-Grades ]]; then
+            filters=()
+            flag=-only-testing
+          else
+            filters=(-only-testing:SchoolityUITests)
+            flag=-skip-testing
+          fi
+          for test in "${grades[@]}"; do
+            filters+=("$flag:SchoolityUITests/SchoolityUITests/$test")
+          done
+          bash CI/run-simulator-tests.sh "$SUITE" ui-light "${filters[@]}"
       - name: Check Dark Mode and large text
-        if: matrix.preview == 'Dark'
+        if: matrix.suite == 'Dark'
         run: |
           set -euo pipefail
           xcrun simctl ui "$SIMULATOR_ID" appearance dark
@@ -162,15 +186,17 @@ jobs:
             echo "::error title=Failing iOS tests::$FAILED $DETAILS"
           fi
       - name: Export course and settings previews
+        if: success() && matrix.suite != 'Unit'
         continue-on-error: true
         run: |
           mkdir -p build/previews
-          xcrun xcresulttool export attachments --path "TestResults/${{ matrix.preview }}.xcresult" --output-path "build/previews/${{ matrix.preview }}"
+          xcrun xcresulttool export attachments --path "TestResults/${{ matrix.suite }}.xcresult" --output-path "build/previews/${{ matrix.suite }}"
       - name: Upload interface previews
+        if: success() && matrix.suite != 'Unit'
         continue-on-error: true
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
-          name: Schoolity-interface-previews-${{ matrix.preview }}
+          name: Schoolity-interface-previews-${{ matrix.suite }}
           path: ios/build/previews/
           retention-days: 1
       - name: Export test screenshots
@@ -186,7 +212,7 @@ jobs:
         if: failure() || inputs.keep_test_evidence == true
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
-          name: Schoolity-iOS-tests-${{ github.run_number }}-${{ matrix.preview }}
+          name: Schoolity-iOS-tests-${{ github.run_number }}-${{ matrix.suite }}
           path: |
             ios/TestResults/
             ios/build/screenshots/

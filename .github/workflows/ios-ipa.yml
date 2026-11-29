@@ -14,13 +14,12 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: ios-ipa-${{ github.ref }}-${{ github.event_name }}
-  cancel-in-progress: false
-
 jobs:
   package:
     name: Build unsigned iPhone IPA
+    concurrency:
+      group: ios-package-${{ github.ref }}-${{ github.event_name }}
+      cancel-in-progress: true
     runs-on: macos-15
     timeout-minutes: 30
     defaults:
