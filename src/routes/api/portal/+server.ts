@@ -4,7 +4,12 @@ import type { RequestHandler } from "./$types";
 import { PortalError, read, readHistorySubject } from "$lib/server/portal";
 import { nativeData, schedule } from "$lib/portal-data";
 import { DISTRICT_URL } from "$lib/config";
-import { browserAuth, SESSION_COOKIE } from "$lib/server/browser-auth";
+import {
+  browserAuth,
+  REMEMBER_COOKIE,
+  SESSION_COOKIE,
+} from "$lib/server/browser-auth";
+import { rememberedLoginKey } from "$lib/server/remembered-login";
 import { gradeCacheIdentity } from "$lib/server/grade-cache-identity";
 import { readRecords } from "$lib/records";
 export const POST: RequestHandler = async ({
@@ -46,10 +51,14 @@ export const POST: RequestHandler = async ({
         input.password,
         input.remember === true,
       );
+      const remembered = cookies.get(REMEMBER_COOKIE);
       return json(
         {
           ok: true,
-          cacheIdentity: gradeCacheIdentity(cookies.get(SESSION_COOKIE)),
+          cacheIdentity: gradeCacheIdentity(
+            cookies.get(SESSION_COOKIE),
+            remembered ? rememberedLoginKey(remembered) : undefined,
+          ),
         },
         { headers },
       );
@@ -60,7 +69,10 @@ export const POST: RequestHandler = async ({
         {
           connected: !!session,
           cacheIdentity: session
-            ? gradeCacheIdentity(cookies.get(SESSION_COOKIE))
+            ? gradeCacheIdentity(
+                cookies.get(SESSION_COOKIE),
+                session.rememberKey,
+              )
             : null,
         },
         { headers },
@@ -72,10 +84,18 @@ export const POST: RequestHandler = async ({
     // Keep the existing native schedule shape for installed clients. The
     // term-aware shape is opt-in under a new resource name.
     const source = resource === "schedule-terms" ? "schedule" : resource;
-    const data = await browserAuth.withSession(context, (session) =>
-      resource === "history-subject"
-        ? readHistorySubject(session, input.subject)
-        : read(session, source, input.term),
+    const { data, cacheIdentity } = await browserAuth.withSession(
+      context,
+      async (session) => ({
+        data:
+          resource === "history-subject"
+            ? await readHistorySubject(session, input.subject)
+            : await read(session, source, input.term),
+        cacheIdentity: gradeCacheIdentity(
+          cookies.get(SESSION_COOKIE),
+          session.rememberKey,
+        ),
+      }),
     );
     const normalized =
       input.normalized === true && resource !== "history-subject";
@@ -89,7 +109,7 @@ export const POST: RequestHandler = async ({
     return json(
       {
         data: payload,
-        cacheIdentity: gradeCacheIdentity(cookies.get(SESSION_COOKIE)),
+        cacheIdentity,
       },
       { headers },
     );

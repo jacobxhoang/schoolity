@@ -18,7 +18,7 @@ export const load: PageServerLoad = async ({ cookies, setHeaders }) => {
     return {
       authenticated: !!session,
       cacheIdentity: session
-        ? gradeCacheIdentity(cookies.get(SESSION_COOKIE))
+        ? gradeCacheIdentity(cookies.get(SESSION_COOKIE), session.rememberKey)
         : null,
       signInError: "",
       retrySavedSignIn: !session && savedSignIn,

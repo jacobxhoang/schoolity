@@ -7,6 +7,11 @@
     saveGradeCache,
     clearGradeCache,
   } from "$lib/grade-cache";
+  import {
+    readStudentName,
+    saveStudentName,
+    clearStudentName,
+  } from "$lib/student-name-cache";
   import GradeSummary from "$lib/GradeSummary.svelte";
   import SelectMenu from "$lib/SelectMenu.svelte";
   import { HistorySubjectCache } from "$lib/history-subject-cache";
@@ -107,10 +112,11 @@
   let tab = $state("grades"),
     data = $state<GradeData>({ courses: [], terms: [], currentTerm: 0 }),
     person = $state<Profile>({
-      name: "Student",
+      name: "",
       school: "Anoka-Hennepin",
       grade: "",
     }),
+    profileLoading = $state(true),
     busy = $state(untrack(() => sessionData.authenticated)),
     error = $state(""),
     errorTitle = $state("School data could not be refreshed"),
@@ -140,8 +146,16 @@
     rememberSignIn = $state(false),
     loginBusy = $state(false),
     restoring = $state(false),
+    initialRestore = $state(
+      untrack(
+        () => !sessionData.authenticated && !!sessionData.retrySavedSignIn,
+      ),
+    ),
     loginError = $state(untrack(() => sessionData.signInError ?? "")),
     hypothetical = $state(false);
+  const openingWorkspace = $derived(
+    !authenticated && (initialRestore || restoring),
+  );
   let edits = $state<Record<string, Course>>({}),
     scoreDrafts = $state<Record<string, string>>({}),
     resourceData = $state<Record<string, EventItem[]>>({}),
@@ -381,12 +395,34 @@
   }
 
   async function loadProfile(version: number) {
+    profileLoading = true;
     const response = await api(
       { action: "read", resource: "profile" },
       true,
     ).catch(() => null);
     if (version !== generation || !authenticated) return;
-    if (response) person = profile(response.data);
+    profileLoading = false;
+    if (response) {
+      const next = profile(response.data);
+      const identity =
+        typeof response.cacheIdentity === "string"
+          ? response.cacheIdentity
+          : null;
+      const name =
+        next.name === "Student"
+          ? identity === cacheIdentity
+            ? person.name
+            : ""
+          : next.name;
+      person = { ...next, name };
+      if (name && next.name !== "Student") {
+        try {
+          saveStudentName(localStorage, identity, name);
+        } catch {
+          /* Storage unavailable. */
+        }
+      }
+    }
     if (person.school !== "Your school") return;
     // Student Info can supply the school name when the profile omits it.
     if (!recordPages.student) await loadResource("student", "background");
@@ -712,7 +748,7 @@
       showPassword = false;
       authenticated = true;
       data = { courses: [], terms: [], currentTerm: 0 };
-      person = { name: "Student", school: "Your school", grade: "" };
+      person = { name: "", school: "Your school", grade: "" };
       resourceData = {};
       recordPages = {};
       schedule = { terms: [], currentTerm: 0 };
@@ -735,22 +771,15 @@
     try {
       const answer = await requestPortal({ action: "session" });
       if (answer.connected !== true) {
+        clearWorkspace();
         loginError =
           "Your saved sign-in has ended. Enter your username and password.";
         return;
       }
       cacheIdentity =
         typeof answer.cacheIdentity === "string" ? answer.cacheIdentity : null;
+      loadCachedWorkspace();
       authenticated = true;
-      try {
-        const cached = readGradeCache(localStorage, cacheIdentity);
-        if (cached) {
-          data = cached.book;
-          lastRefresh = cached.savedAt;
-        }
-      } catch {
-        /* Normal network loading works without local storage. */
-      }
       await load();
       void loadWorkspaceSections();
     } catch (e) {
@@ -760,6 +789,7 @@
           : "Could not restore sign-in. Try again.";
     } finally {
       restoring = false;
+      initialRestore = false;
     }
   }
   let downloading = $state<Record<string, boolean>>({});
@@ -821,18 +851,35 @@
         downloading = { ...downloading, [key]: false };
     }
   }
-  function clearWorkspace() {
+  function loadCachedWorkspace() {
+    try {
+      const name = readStudentName(localStorage, cacheIdentity);
+      if (name) person = { ...person, name };
+      const cached = readGradeCache(localStorage, cacheIdentity);
+      if (cached) {
+        data = cached.book;
+        lastRefresh = cached.savedAt;
+      }
+    } catch {
+      /* Normal network loading works without local storage. */
+    }
+  }
+  function clearWorkspaceCache() {
     try {
       clearGradeCache(localStorage);
+      clearStudentName(localStorage);
     } catch {
       /* Storage unavailable. */
     }
+  }
+  function clearWorkspace() {
+    clearWorkspaceCache();
     cacheIdentity = null;
     downloading = {};
     downloadErrors = {};
     generation++;
     data = { courses: [], terms: [], currentTerm: 0 };
-    person = { name: "Student", school: "Anoka-Hennepin", grade: "" };
+    person = { name: "", school: "Anoka-Hennepin", grade: "" };
     resourceData = {};
     recordPages = {};
     schedule = { terms: [], currentTerm: 0 };
@@ -973,18 +1020,8 @@
     };
     updateMotion();
     motionQuery.addEventListener("change", updateMotion);
-    try {
-      const cached = readGradeCache(
-        localStorage,
-        authenticated ? cacheIdentity : null,
-      );
-      if (authenticated && cached) {
-        data = cached.book;
-        lastRefresh = cached.savedAt;
-      }
-    } catch {
-      /* Normal network loading works without local storage. */
-    }
+    if (authenticated) loadCachedWorkspace();
+    else if (!initialRestore) clearWorkspaceCache();
     const colorQuery = window.matchMedia("(prefers-color-scheme: dark)");
     const updateSystemTheme = () => {
       systemDark = colorQuery.matches;
@@ -1021,7 +1058,7 @@
     };
     window.addEventListener("pageshow", returned);
     if (authenticated) void load().then(loadWorkspaceSections);
-    else if (sessionData.retrySavedSignIn) void restoreSavedSignIn();
+    else if (initialRestore) void restoreSavedSignIn();
     return () => {
       motionQuery.removeEventListener("change", updateMotion);
       colorQuery.removeEventListener("change", updateSystemTheme);
@@ -1073,8 +1110,8 @@
 />
 
 <div
-  class:signed-out={!authenticated}
-  class:workspace={authenticated}
+  class:signed-out={!authenticated && !openingWorkspace}
+  class:workspace={authenticated || openingWorkspace}
   class="app-shell"
 >
   {#if authenticated}
@@ -1125,15 +1162,21 @@
           aria-haspopup="dialog"
           onclick={() => (accountOpen = true)}
         >
-          <span class="avatar"
-            >{person.name
-              .split(" ")
-              .map((s) => s[0])
-              .slice(0, 2)
-              .join("")}</span
-          ><span
-            ><strong>{person.name}</strong><small>Student account</small></span
-          >
+          <span class="avatar" aria-hidden="true">
+            {#if person.name}{person.name
+                .split(" ")
+                .map((s) => s[0])
+                .slice(0, 2)
+                .join("")}{:else}<Icon name="person" size={16} />{/if}
+          </span>
+          <span>
+            {#if person.name}<strong>{person.name}</strong>
+            {:else if profileLoading}<span
+                class="skeleton profile-name-placeholder"
+                aria-hidden="true"
+              ></span>{/if}
+            <small>Student account</small>
+          </span>
         </button>
         <button class="sign-out-button" onclick={logout}>Sign out</button>
       </div>
@@ -1822,7 +1865,11 @@
       </main>
     </div>
   {/if}
-  {#if !authenticated}
+  {#if openingWorkspace}
+    <main class="workspace-opening">
+      <p role="status">Opening Schoolity…</p>
+    </main>
+  {:else if !authenticated}
     <main class="login-page" inert={privacyOpen} data-enter>
       <a class="skip-link" href="#login-form">Skip to sign-in form</a>
       <div class="login-shell">
@@ -1904,13 +1951,10 @@
                 {#if loginError}<div class="form-error" role="alert">
                     {loginError}
                   </div>{/if}
-                {#if restoring}<p class="remember-hint" role="status">
-                    Restoring your saved sign-in…
-                  </p>{/if}
                 <button
                   class="primary login-submit"
                   type="submit"
-                  disabled={loginBusy || restoring}
+                  disabled={loginBusy}
                   ><span>{loginBusy ? "Signing in…" : "Sign in"}</span></button
                 >
               </form>
@@ -1925,7 +1969,6 @@
               </p>
               {#if sessionData.retrySavedSignIn}<button
                   class="login-text-button"
-                  disabled={restoring}
                   onclick={restoreSavedSignIn}>Retry saved sign-in</button
                 >{/if}
             </section>
@@ -2009,13 +2052,13 @@
           </p>
           <h3>Where your information lives</h3>
           <p>
-            Your last gradebook is saved in this browser for up to seven days
-            and shown after sign-in while fresh grades load. Signing out clears
-            it. Other school records remain in page memory. API responses are
-            marked no-store. Your color theme is also saved locally. Hosting and
-            session-store operators can access data passing through its server,
-            including decrypting saved sign-ins if they control the encryption
-            key.
+            Your name and last gradebook are saved in this browser for up to
+            seven days and shown after sign-in while fresh information loads.
+            Signing out clears them. Other school records remain in page memory.
+            API responses are marked no-store. Your color theme is also saved
+            locally. Hosting and session-store operators can access data passing
+            through its server, including decrypting saved sign-ins if they
+            control the encryption key.
           </p>
           <h3>Grade estimates</h3>
           <p>
@@ -2107,7 +2150,7 @@
         <dl class="account-fields">
           <div>
             <dt>Name</dt>
-            <dd>{person.name}</dd>
+            <dd>{person.name || "Unavailable"}</dd>
           </div>
           <div>
             <dt>School</dt>

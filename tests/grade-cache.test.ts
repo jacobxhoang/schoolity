@@ -7,6 +7,11 @@ import {
   clearGradeCache,
   GRADE_CACHE_KEY,
 } from "../src/lib/grade-cache.ts";
+import {
+  clearStudentName,
+  readStudentName,
+  saveStudentName,
+} from "../src/lib/student-name-cache.ts";
 import { gradeCacheIdentity } from "../src/lib/server/grade-cache-identity.ts";
 
 function storage() {
@@ -82,4 +87,27 @@ test("unavailable browser storage does not break fresh grade loading", () => {
   };
   assert.doesNotThrow(() => saveGradeCache(blocked, "same", book, 1000));
   assert.equal(readGradeCache(blocked, "same"), null);
+});
+
+test("a saved login can reuse the name after its district session renews", () => {
+  const local = storage();
+  const original = gradeCacheIdentity("original", "saved-account");
+  const renewed = gradeCacheIdentity("renewed", "saved-account");
+  saveStudentName(local, original, "Avery Chen", 1000);
+  assert.equal(readStudentName(local, renewed, 2000), "Avery Chen");
+  clearStudentName(local);
+  assert.equal(readStudentName(local, renewed, 2000), "");
+});
+
+test("a cached name is only available to the same authenticated login", () => {
+  const local = storage();
+  const original = gradeCacheIdentity("one", "original-saved-account");
+  const different = gradeCacheIdentity("two", "different-saved-account");
+  for (const identity of [different, null]) {
+    saveStudentName(local, original, "Avery Chen", 1000);
+    assert.equal(readStudentName(local, identity, 2000), "");
+    assert.equal(readStudentName(local, original, 2000), "");
+  }
+  saveStudentName(local, original, "Avery Chen", 1000);
+  assert.equal(readStudentName(local, original, 8 * 86400000), "");
 });
