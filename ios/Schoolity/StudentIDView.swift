@@ -44,8 +44,7 @@ private struct ScannableStudentID: View {
 }
 
 struct StudentIDSection: View {
-    @EnvironmentObject private var store: AppStore
-    @Environment(\.scenePhase) private var scenePhase
+    @Environment(AppStore.self) private var store
     var body: some View {
         VStack(alignment: .leading, spacing: 24) {
             if let profile = store.profile, let identifier = profile.studentId, !identifier.isEmpty {
@@ -59,8 +58,8 @@ struct StudentIDSection: View {
                         .accessibilityLabel("Student ID, \(identifier)")
                         .accessibilityIdentifier("studentID.number")
                 }
-                .padding(20)
-                .background(.white, in: RoundedRectangle(cornerRadius: 24))
+                .padding(16)
+                .background(.white, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             } else if store.isLoadingProfile {
                 ProgressView("Loading student ID…").frame(maxWidth: .infinity, minHeight: 180)
             } else {
@@ -75,8 +74,5 @@ struct StudentIDSection: View {
                 }
             }
         }.frame(maxWidth: .infinity)
-        .opacity(scenePhase == .active ? 1 : 0)
-        .accessibilityHidden(scenePhase != .active)
-        .privacySensitive()
     }
 }

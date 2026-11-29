@@ -30,7 +30,7 @@ struct HistorySubjectTable: View {
                     }
                     .background(SchoolityPalette.field)
                     HairlineDivider()
-                    ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
+                    ForEach(Array(rows.enumerated()), id: \.element) { _, row in
                         HistoryColumnsLayout(weights: headers.map(weight)) {
                             ForEach(headers.indices, id: \.self) { index in
                                 Text(value(row, at: index))
@@ -61,7 +61,7 @@ struct HistorySubjectTable: View {
     private var compactRows: some View {
         let titleIndex = headers.firstIndex { $0.lowercased().contains("course") || $0.lowercased().contains("title") }
         return VStack(alignment: .leading, spacing: 0) {
-            ForEach(Array(rows.enumerated()), id: \.offset) { offset, row in
+            ForEach(Array(rows.enumerated()), id: \.element) { offset, row in
                 if offset > 0 { Divider().padding(.vertical, 16) }
                 VStack(alignment: .leading, spacing: 14) {
                     if let titleIndex {

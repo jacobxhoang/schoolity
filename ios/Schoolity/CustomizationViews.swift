@@ -1,47 +1,52 @@
 import SwiftUI
 
-private enum SettingsRoute: Hashable {
-    case gradeColors, classAliases, accentColors, appearance, privacy
+/// Every screen pushed from Settings is reached by value, so the whole
+/// navigation path stays one stack: a destination built by a `NavigationLink`
+/// closure would sit outside that path, and the next push would land under it.
+enum SettingsRoute: Hashable {
+    case gradeColors, classAliases, classLink(String), accentColors, appearance, privacy
 }
 
 struct CustomizationView: View {
-    @State private var route: SettingsRoute?
-
     var body: some View {
         List {
-            SectionHeading(title: "Customization")
-                .schoolityPageRow(top: 8, bottom: 10)
-            SettingsLinkRow(title: "Grade Colors", symbol: "paintpalette.fill") { route = .gradeColors }
-                .schoolityPageRow(bottom: 8)
-            SettingsLinkRow(title: "Class Names and Icons", symbol: "studentdesk") { route = .classAliases }
-                .schoolityPageRow(bottom: 8)
-            SettingsLinkRow(title: "Accent Color", symbol: "paintbrush.fill") { route = .accentColors }
-                .schoolityPageRow(bottom: 20)
+            Section("Customization") {
+                NavigationLink(value: SettingsRoute.gradeColors) {
+                    Label("Grade Colors", systemImage: "paintpalette.fill")
+                }
+                NavigationLink(value: SettingsRoute.classAliases) {
+                    Label("Class Names and Icons", systemImage: "studentdesk")
+                }
+                NavigationLink(value: SettingsRoute.accentColors) {
+                    Label("Accent Color", systemImage: "paintbrush.fill")
+                }
+            }
 
-            SectionHeading(title: "App")
-                .schoolityPageRow(bottom: 10)
-            SettingsLinkRow(title: "Appearance", symbol: "circle.lefthalf.filled") { route = .appearance }
-                .schoolityPageRow(bottom: 8)
-            SettingsLinkRow(title: "Privacy & Connection", symbol: "hand.raised.fill") { route = .privacy }
-                .schoolityPageRow(bottom: 20)
+            Section("App") {
+                NavigationLink(value: SettingsRoute.appearance) {
+                    Label("Appearance", systemImage: "circle.lefthalf.filled")
+                }
+                NavigationLink(value: SettingsRoute.privacy) {
+                    Label("Privacy & Connection", systemImage: "hand.raised.fill")
+                }
+            }
 
-            SectionHeading(title: "Notifications")
-                .schoolityPageRow(bottom: 10)
-            GradeNotificationSettings()
-                .schoolityCardRow(bottom: 6, padding: 18)
-            Text("Get alerts for newly graded assignments. Checks run while Schoolity is open and when iOS allows background refresh. Reopen and unlock Schoolity after a restart to resume checks.")
-                .font(SchoolityText.meta)
-                .foregroundStyle(SchoolityPalette.muted)
-                .fixedSize(horizontal: false, vertical: true)
-                .schoolityPageRow(bottom: 24)
+            Section {
+                GradeNotificationSettings()
+            } header: {
+                Text("Notifications")
+            } footer: {
+                Text("Get alerts for newly graded assignments. Checks run while Schoolity is open and when iOS allows background refresh. Reopen and unlock Schoolity after a restart to resume checks.")
+            }
         }
-        .schoolityPageList()
+        .schoolityList()
         .navigationTitle("Settings")
         .schoolityNavigationChrome()
-        .navigationDestination(item: $route) { route in
+        .navigationDestination(for: SettingsRoute.self) { route in
             switch route {
             case .gradeColors: GradeColorsView()
             case .classAliases: ClassAliasesView()
+            case .classLink(let title): ClassLinkPicker(title: title)
             case .accentColors: AccentColorsView()
             case .appearance: AppearanceView()
             case .privacy: PrivacyView()
@@ -50,42 +55,14 @@ struct CustomizationView: View {
     }
 }
 
-private struct SettingsLinkRow: View {
-    let title: String
-    let symbol: String
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 12) {
-                IconTile(symbol: symbol, size: 36, background: .field)
-                Text(title)
-                    .font(.subheadline.weight(.medium))
-                    .foregroundStyle(SchoolityPalette.ink)
-                Spacer(minLength: 8)
-                Image(systemName: "chevron.right")
-                    .font(SchoolityText.caption.weight(.semibold))
-                    .foregroundStyle(SchoolityPalette.faint)
-                    .accessibilityHidden(true)
-            }
-            .frame(minHeight: 56)
-            .padding(.horizontal, 8)
-            .contentShape(Rectangle())
-            .schoolityCard(padding: 4)
-        }
-        .buttonStyle(.plain)
-        .padding(.vertical, 4)
-    }
-}
-
 private struct GradeNotificationSettings: View {
-    @ObservedObject private var notifications = GradeNotifications.shared
+    @Environment(GradeNotifications.self) private var notifications
     @Environment(\.openURL) private var openURL
     @Environment(\.scenePhase) private var scenePhase
     @State private var requesting = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 8) {
             Toggle("Graded assignments", isOn: Binding(
                 get: { notifications.enabled },
                 set: { value in
@@ -93,7 +70,6 @@ private struct GradeNotificationSettings: View {
                     Task { await notifications.setEnabled(value); requesting = false }
                 }
             ))
-            .tint(SchoolityPalette.ink)
             .disabled(requesting)
             .accessibilityIdentifier("settings.gradeNotifications")
 
@@ -109,7 +85,6 @@ private struct GradeNotificationSettings: View {
                     if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
                 }
                 .font(.subheadline.weight(.medium))
-                .foregroundStyle(SchoolityPalette.ink)
                 .frame(minHeight: 44)
             }
             if let error = notifications.error {
@@ -123,7 +98,7 @@ private struct GradeNotificationSettings: View {
 }
 
 private struct AppearanceView: View {
-    @EnvironmentObject private var customization: CustomizationStore
+    @Environment(CustomizationStore.self) private var customization
 
     var body: some View {
         List {
@@ -139,7 +114,7 @@ private struct AppearanceView: View {
                 .pickerStyle(.inline)
                 .labelsHidden()
             } footer: {
-                Text("System follows the iPhone’s Light or Dark Mode. The sign-in screen keeps its original palette.")
+                Text("System follows the iPhone’s Light or Dark Mode, on the sign-in screens and in the workspace.")
             }
         }
         .schoolityList()
@@ -149,7 +124,7 @@ private struct AppearanceView: View {
 }
 
 private struct AccentColorsView: View {
-    @EnvironmentObject private var customization: CustomizationStore
+    @Environment(CustomizationStore.self) private var customization
 
     var body: some View {
         List {
@@ -186,7 +161,7 @@ private struct AccentColorsView: View {
 }
 
 private struct GradeColorsView: View {
-    @EnvironmentObject private var customization: CustomizationStore
+    @Environment(CustomizationStore.self) private var customization
     @State private var draft = CustomizationSettings()
     @State private var loaded = false
 

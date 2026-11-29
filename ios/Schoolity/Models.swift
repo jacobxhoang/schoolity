@@ -101,6 +101,8 @@ enum GradeMath {
 
     struct Point: Identifiable {
         let id: Int
+        let title: String
+        let due: String
         let score: Double
     }
 
@@ -134,7 +136,7 @@ enum GradeMath {
                 totals[task.category] = (old.earned + (task.earned ?? 0), old.possible + task.possible)
             }
             if !weighted {
-                return possible > 0 ? Point(id: index + 1, score: earned / possible * 100) : nil
+                return possible > 0 ? Point(id: index + 1, title: task.title, due: task.due, score: earned / possible * 100) : nil
             }
             var result = 0.0
             var weight = 0.0
@@ -144,7 +146,7 @@ enum GradeMath {
                     weight += category.weight
                 }
             }
-            return weight > 0 ? Point(id: index + 1, score: result / weight * 100) : nil
+            return weight > 0 ? Point(id: index + 1, title: task.title, due: task.due, score: result / weight * 100) : nil
         }
     }
 
@@ -166,8 +168,9 @@ enum GradeMath {
 
     static func percent(_ score: Double?) -> String {
         guard let score, score.isFinite else { return "—" }
-        // Two decimals, matching the website's grade labels.
-        return String(format: "%.2f%%", score)
+        // Two decimals, matching the website's grade labels, always with a
+        // period before them.
+        return "\(score.formatted(.number.precision(.fractionLength(2)).locale(SchoolityNumber.locale)))%"
     }
 
     static func shortDate(_ value: String) -> String {
@@ -175,7 +178,9 @@ enum GradeMath {
         return parsed.formatted(.dateTime.month(.abbreviated).day())
     }
 
-    static func points(_ score: Double) -> String { score.formatted(.number.precision(.fractionLength(0...2))) }
+    static func points(_ score: Double) -> String {
+        score.formatted(.number.precision(.fractionLength(0...2)).locale(SchoolityNumber.locale))
+    }
 
     static func input(_ score: Double) -> String {
         score.formatted(.number.grouping(.never).precision(.fractionLength(0...8)).locale(Locale(identifier: "en_US_POSIX")))

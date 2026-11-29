@@ -129,7 +129,7 @@ final class DistrictPortal: SchoolPortal {
         let auth = Data("\(username):\(password)".utf8).base64EncodedString()
         let (data, response) = try await exchange("AttemptLogin", parameters: [
             "userID": NSNull(), "password": NSNull(), "userType": "Student", "DeviceModel": "Schoolity iOS",
-            "LoginClientData": "POST:/api/v1/mobile/PXPWebServices/AttemptLogin:\(Int(Date().timeIntervalSince1970 * 1000)):\(UUID().uuidString)"
+            "LoginClientData": "POST:/api/v1/mobile/PXPWebServices/AttemptLogin:\(Int(Date.now.timeIntervalSince1970 * 1000)):\(UUID().uuidString)"
         ], basic: auth)
         let payload = try JSONSerialization.jsonObject(with: data) as? [String: Any]
         guard let value = payload?["access_token"] as? String, !value.isEmpty else { throw PortalFailure.credentialsRejected }
@@ -139,7 +139,7 @@ final class DistrictPortal: SchoolPortal {
         let cookies = HTTPCookie.cookies(withResponseHeaderFields: fields, for: Self.baseURL)
             .filter { Self.baseURL.host == $0.domain.trimmingCharacters(in: CharacterSet(charactersIn: ".")) || Self.baseURL.host?.hasSuffix("." + $0.domain.trimmingCharacters(in: CharacterSet(charactersIn: "."))) == true }
             .map { "\($0.name)=\($0.value)" }.joined(separator: "; ")
-        let saved = SavedSession(value: value, expires: Date().addingTimeInterval(lifetime),
+        let saved = SavedSession(value: value, expires: Date.now.addingTimeInterval(lifetime),
                                  username: protectSession ? username : nil, password: protectSession ? password : nil,
                                  district: true, webCookie: cookies.isEmpty ? nil : cookies,
                                  accountID: SHA256.hash(data: Data(username.lowercased().utf8)).map { String(format: "%02x", $0) }.joined())
@@ -201,7 +201,7 @@ final class DistrictPortal: SchoolPortal {
     // district page once per subject area. A history refresh re-reads and
     // replaces this copy immediately.
     private func cachedHistoryOverview() async throws -> Any {
-        if let cache = historyCache, Date().timeIntervalSince(cache.fetched) < 120 { return cache.overview }
+        if let cache = historyCache, Date.now.timeIntervalSince(cache.fetched) < 120 { return cache.overview }
         return try await historyOverview()
     }
 

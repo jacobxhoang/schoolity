@@ -38,7 +38,7 @@ struct PrivacyView: View {
                 ]
             )
 
-            VStack(alignment: .leading, spacing: 0) {
+            Section {
                 Button {
                     connectionExpanded.toggle()
                 } label: {
@@ -61,15 +61,13 @@ struct PrivacyView: View {
 
                 SchoolityReveal(isExpanded: connectionExpanded) {
                     VStack(alignment: .leading, spacing: 12) {
-                        HairlineDivider().padding(.vertical, 8)
                         detail("When you connect", "Schoolity signs in to the district from this iPhone. The district's session cookies stay in memory for the current session only.")
                         detail("Where your information lives", "Nothing is sent to a Schoolity server. Grades, records, messages, and documents are read from the district and held in memory.")
                         detail("About this version", "This build reads the same district records the StudentVUE website shows, including course history through your signed-in district session.")
                     }
-                    .padding(.bottom, 4)
+                    .padding(.vertical, 4)
                 }
             }
-            .schoolityCardRow(bottom: 16)
 
             section(
                 title: "Estimates",
@@ -80,32 +78,26 @@ struct PrivacyView: View {
                 footer: "Schoolity reads the record your district already keeps."
             )
         }
-        .schoolityPageList()
+        .schoolityList()
         .navigationTitle("Privacy & Connection")
         .schoolityNavigationChrome()
     }
 
     private func section(title: String, paragraphs: [String], footer: String? = nil) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(title)
-                .font(SchoolityText.sectionTitle)
-                .tracking(-0.4)
-                .foregroundStyle(SchoolityPalette.ink)
-                .accessibilityAddTraits(.isHeader)
+        Section {
             ForEach(paragraphs, id: \.self) { paragraph in
                 Text(paragraph)
                     .font(SchoolityText.body)
                     .foregroundStyle(SchoolityPalette.ink)
                     .fixedSize(horizontal: false, vertical: true)
             }
+        } header: {
+            Text(title)
+        } footer: {
             if let footer {
                 Text(footer)
-                    .font(SchoolityText.meta)
-                    .foregroundStyle(SchoolityPalette.muted)
-                    .padding(.top, 2)
             }
         }
-        .schoolityCardRow(bottom: 12)
     }
 
     private func detail(_ title: String, _ body: String) -> some View {

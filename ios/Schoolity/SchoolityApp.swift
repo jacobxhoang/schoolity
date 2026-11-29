@@ -5,9 +5,9 @@ import Foundation
 @main
 struct SchoolityApp: App {
     @Environment(\.scenePhase) private var scenePhase
-    @StateObject private var store = AppStore()
-    @StateObject private var customization = CustomizationStore()
-    @ObservedObject private var gradeNotifications = GradeNotifications.shared
+    @State private var store = AppStore()
+    @State private var customization = CustomizationStore()
+    @State private var gradeNotifications = GradeNotifications.shared
     var body: some Scene {
         WindowGroup {
             ZStack {
@@ -21,7 +21,7 @@ struct SchoolityApp: App {
                         Text(store.startupError ?? "Check your connection and try again.")
                     } actions: {
                         Button("Try again") { Task { await store.restore() } }
-                            .buttonStyle(.borderedProminent)
+                            .buttonStyle(SchoolityPrimaryButtonStyle())
                     }
                 case .signedOut: LoginView()
                 case .locked: SavedSignInView()
@@ -29,9 +29,10 @@ struct SchoolityApp: App {
                 }
             }
             .tint(SchoolityStyle.accent)
-            .environmentObject(store)
-            .environmentObject(customization)
-            .preferredColorScheme(preferredColorScheme)
+            .environment(store)
+            .environment(customization)
+            .environment(gradeNotifications)
+            .preferredColorScheme(customization.colorScheme)
             .task { if scenePhase == .active { await store.start() } }
             .task(id: gradeNotifications.enabled && scenePhase == .active && store.access == .signedIn) {
                 guard gradeNotifications.enabled, scenePhase == .active, store.access == .signedIn else { return }
@@ -56,32 +57,85 @@ struct SchoolityApp: App {
         }
     }
 
-    /// Sign-in keeps the website's dark surface; only the signed-in workspace
-    /// follows the reader's Light, Dark, or System preference.
-    private var preferredColorScheme: ColorScheme? {
-        if case .signedIn = store.access { return customization.colorScheme }
-        return .dark
-    }
+    /// Sign-in and the workspace share one appearance: the reader's chosen
+    /// Light, Dark, or System, so the credential screens follow the device too.
+}
+
+enum WorkspaceTab: Hashable {
+    case grades, schedule, inbox, records, account
+}
+
+/// The Account tab opens Settings by value as well, so the tab's whole path is
+/// one stack: Settings' own screens are pushed onto the same path.
+enum AccountRoute: Hashable {
+    case settings
 }
 
 struct WorkspaceView: View {
-    @EnvironmentObject private var store: AppStore
-    @EnvironmentObject private var customization: CustomizationStore
-    private enum WorkspaceTab: Hashable {
-        case grades, schedule, inbox, records, account
-    }
+    @Environment(AppStore.self) private var store
+    @Environment(CustomizationStore.self) private var customization
     @State private var selectedTab: WorkspaceTab = .grades
     var body: some View {
-        TabView(selection: $selectedTab) {
-            NavigationStack { GradebookView() }.tabItem { Label("Grades", systemImage: "chart.bar") }.tag(WorkspaceTab.grades)
-            NavigationStack { ScheduleView() }.tabItem { Label("Schedule", systemImage: "calendar") }.tag(WorkspaceTab.schedule)
-            NavigationStack { ResourceView(resource: .mail) }.tabItem { Label("Inbox", systemImage: "tray") }.tag(WorkspaceTab.inbox)
-            NavigationStack { RecordsView() }.tabItem { Label("Records", systemImage: "list.bullet.rectangle") }.tag(WorkspaceTab.records)
-            NavigationStack { AccountDetailsView() }.tabItem { Label("Account", systemImage: "person.crop.circle") }.tag(WorkspaceTab.account)
+        Group {
+            if #available(iOS 18.0, *) {
+                ModernTabs(selectedTab: $selectedTab)
+            } else {
+                LegacyTabs(selectedTab: $selectedTab)
+            }
         }
         .task { await store.preloadWorkspace() }
         .tint(customization.accentColor)
+        .environment(\.schoolityPrimaryAction, customization.primaryAction)
         .modifier(SchoolityTabBarBackground())
+    }
+}
+
+@available(iOS 18.0, *)
+private struct ModernTabs: View {
+    @Binding var selectedTab: WorkspaceTab
+
+    var body: some View {
+        TabView(selection: $selectedTab) {
+            Tab("Grades", systemImage: "chart.bar", value: WorkspaceTab.grades) {
+                NavigationStack { GradebookView() }
+            }
+            Tab("Schedule", systemImage: "calendar", value: WorkspaceTab.schedule) {
+                NavigationStack { ScheduleView() }
+            }
+            Tab("Inbox", systemImage: "tray", value: WorkspaceTab.inbox) {
+                NavigationStack { ResourceView(resource: .mail) }
+            }
+            Tab("Records", systemImage: "list.bullet.rectangle", value: WorkspaceTab.records) {
+                NavigationStack { RecordsView() }
+            }
+            Tab("Account", systemImage: "person.crop.circle", value: WorkspaceTab.account) {
+                NavigationStack { AccountDetailsView() }
+            }
+        }
+    }
+}
+
+private struct LegacyTabs: View {
+    @Binding var selectedTab: WorkspaceTab
+
+    var body: some View {
+        TabView(selection: $selectedTab) {
+            NavigationStack { GradebookView() }
+                .tabItem { Label("Grades", systemImage: "chart.bar") }
+                .tag(WorkspaceTab.grades)
+            NavigationStack { ScheduleView() }
+                .tabItem { Label("Schedule", systemImage: "calendar") }
+                .tag(WorkspaceTab.schedule)
+            NavigationStack { ResourceView(resource: .mail) }
+                .tabItem { Label("Inbox", systemImage: "tray") }
+                .tag(WorkspaceTab.inbox)
+            NavigationStack { RecordsView() }
+                .tabItem { Label("Records", systemImage: "list.bullet.rectangle") }
+                .tag(WorkspaceTab.records)
+            NavigationStack { AccountDetailsView() }
+                .tabItem { Label("Account", systemImage: "person.crop.circle") }
+                .tag(WorkspaceTab.account)
+        }
     }
 }
 
@@ -100,97 +154,84 @@ private struct SchoolityTabBarBackground: ViewModifier {
 }
 
 struct AccountDetailsView: View {
-    @EnvironmentObject private var store: AppStore
-    @State private var showSettings = false
+    @Environment(AppStore.self) private var store
 
     var body: some View {
         List {
-            if let profile = store.profile {
-                HStack(spacing: 14) {
-                    IconTile(symbol: "person.fill", size: 52, background: .soft)
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(profile.name)
-                            .font(.system(.title3, weight: .semibold))
-                            .foregroundStyle(SchoolityPalette.ink)
-                            .fixedSize(horizontal: false, vertical: true)
-                        Text(schoolName)
-                            .font(SchoolityText.meta)
-                            .foregroundStyle(SchoolityPalette.muted)
-                        if !profile.grade.isEmpty {
-                            Text("Grade \(profile.grade)")
-                                .font(SchoolityText.caption)
-                                .foregroundStyle(SchoolityPalette.faint)
-                        }
-                    }
-                    Spacer(minLength: 0)
+            Section {
+                if let profile = store.profile {
+                    profileRow(profile)
+                } else if store.isLoadingProfile {
+                    profileSkeleton
                 }
-                .schoolityCardRow(bottom: 20)
-            } else if store.isLoadingProfile {
-                HStack(spacing: 14) {
-                    RoundedRectangle(cornerRadius: 13, style: .continuous)
-                        .fill(SchoolityPalette.soft)
-                        .frame(width: 52, height: 52)
-                    VStack(alignment: .leading, spacing: 9) {
-                        SkeletonBlock(width: 170, height: 16)
-                        SkeletonBlock(width: 130, height: 12)
-                    }
-                    Spacer(minLength: 0)
-                }
-                .schoolityCardRow(bottom: 20)
             }
 
-            SectionHeading(title: "Student ID")
-                .schoolityPageRow(bottom: 10)
-
-            StudentIDSection()
-                .schoolityPageRow(bottom: 20)
-
-            Button {
-                showSettings = true
-            } label: {
-                HStack(spacing: 12) {
-                    IconTile(symbol: "gearshape.fill", size: 40, background: .field)
-                    Text("Settings")
-                        .font(SchoolityText.cardTitle)
-                        .foregroundStyle(SchoolityPalette.ink)
-                    Spacer(minLength: 8)
-                    Image(systemName: "chevron.right")
-                        .font(SchoolityText.caption.weight(.semibold))
-                        .foregroundStyle(SchoolityPalette.faint)
-                        .accessibilityHidden(true)
-                }
-                .frame(minHeight: 60)
-                .contentShape(Rectangle())
-                .schoolityCard(padding: 16)
+            Section("Student ID") {
+                StudentIDSection()
             }
-            .buttonStyle(.plain)
-            // The row opens another screen, so it is announced as a link.
-            .accessibilityAddTraits(.isLink)
-            .schoolityPageRow(bottom: 20)
 
-            Button(role: .destructive) {
-                Task { await store.signOut() }
-            } label: {
-                Label("Sign out", systemImage: "rectangle.portrait.and.arrow.right")
-                    .font(.subheadline.weight(.semibold))
+            Section {
+                NavigationLink(value: AccountRoute.settings) {
+                    Label("Settings", systemImage: "gearshape.fill")
+                }
+                Button(role: .destructive) {
+                    Task { await store.signOut() }
+                } label: {
+                    Label("Sign out", systemImage: "rectangle.portrait.and.arrow.right")
+                }
+            } footer: {
+                Text(appVersion)
                     .frame(maxWidth: .infinity)
+                    .padding(.top, 8)
             }
-            .buttonStyle(SchoolitySecondaryButtonStyle())
-            .schoolityPageRow(bottom: 24)
-
-            Text(appVersion)
-                .font(SchoolityText.meta)
-                .foregroundStyle(SchoolityPalette.faint)
-                .frame(maxWidth: .infinity)
-                .schoolityPageRow(bottom: 8)
         }
-        .schoolityPageList()
+        .schoolityList()
         .task { await store.loadProfile(refresh: store.profile?.studentId == nil) }
         .refreshable { await store.loadProfile(refresh: true) }
-        .privacySensitive()
         .navigationTitle("Account")
         .schoolityNavigationChrome()
-        .navigationDestination(isPresented: $showSettings) { CustomizationView() }
+        .navigationDestination(for: AccountRoute.self) { route in
+            switch route {
+            case .settings: CustomizationView()
+            }
+        }
+    }
+
+    private func profileRow(_ profile: StudentProfile) -> some View {
+        HStack(spacing: 14) {
+            IconTile(symbol: "person.fill", size: 52, background: .soft)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(profile.name)
+                    .font(.system(.title3, weight: .semibold))
+                    .foregroundStyle(SchoolityPalette.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(schoolName)
+                    .font(SchoolityText.meta)
+                    .foregroundStyle(SchoolityPalette.muted)
+                if !profile.grade.isEmpty {
+                    Text("Grade \(profile.grade)")
+                        .font(SchoolityText.caption)
+                        .foregroundStyle(SchoolityPalette.faint)
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.vertical, 4)
+    }
+
+    private var profileSkeleton: some View {
+        HStack(spacing: 14) {
+            RoundedRectangle(cornerRadius: 13, style: .continuous)
+                .fill(SchoolityPalette.soft)
+                .frame(width: 52, height: 52)
+            VStack(alignment: .leading, spacing: 9) {
+                SkeletonBlock(width: 170, height: 16)
+                SkeletonBlock(width: 130, height: 12)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.vertical, 4)
+        .accessibilityHidden(true)
     }
 
     private var appVersion: String {

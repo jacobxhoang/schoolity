@@ -13,7 +13,7 @@ struct SavedSession: Codable {
     var withoutCredentials: SavedSession {
         SavedSession(value: value, expires: expires, district: district, webCookie: webCookie, accountID: accountID)
     }
-    var isValid: Bool { !value.isEmpty && expires > Date() }
+    var isValid: Bool { !value.isEmpty && expires > Date.now }
     var canRenew: Bool { !(username ?? "").isEmpty && !(password ?? "").isEmpty }
 }
 
@@ -24,7 +24,7 @@ struct SavedSessionInfo: Codable {
     let requiresUnlock: Bool
     var legacy: Bool = false
     var canRenew: Bool?
-    var isValid: Bool { expires > Date() || canRenew == true }
+    var isValid: Bool { expires > Date.now || canRenew == true }
 }
 
 struct KeychainStorageFailure: LocalizedError {

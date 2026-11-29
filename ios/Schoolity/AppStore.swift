@@ -2,33 +2,34 @@ import SwiftUI
 import LocalAuthentication
 
 @MainActor
-final class AppStore: ObservableObject {
+@Observable
+final class AppStore {
     enum Access: Equatable { case checking, locked, signedOut, signedIn, unavailable }
-    @Published var access: Access = .checking
-    @Published var gradebook: Gradebook?
-    @Published var profile: StudentProfile?
-    @Published var isLoadingProfile = false
-    @Published var profileError: String?
-    @Published var schedule: ScheduleData?
-    @Published var isLoadingSchedule = false
-    @Published var scheduleError: String?
-    @Published var studentInfo: StudentInfoPage?
-    @Published var courseHistory: CourseHistoryPage?
-    @Published var attendance: AttendancePage?
-    @Published var recordErrors: [StudentRecordFeature: String] = [:]
-    @Published var loadingRecords: Set<StudentRecordFeature> = []
-    @Published var records: [SchoolResource: [SchoolEvent]] = [:]
-    @Published var failures: [SchoolResource: String] = [:]
-    @Published var loadingResources: Set<SchoolResource> = []
+    var access: Access = .checking
+    var gradebook: Gradebook?
+    var profile: StudentProfile?
+    var isLoadingProfile = false
+    var profileError: String?
+    var schedule: ScheduleData?
+    var isLoadingSchedule = false
+    var scheduleError: String?
+    var studentInfo: StudentInfoPage?
+    var courseHistory: CourseHistoryPage?
+    var attendance: AttendancePage?
+    var recordErrors: [StudentRecordFeature: String] = [:]
+    var loadingRecords: Set<StudentRecordFeature> = []
+    var records: [SchoolResource: [SchoolEvent]] = [:]
+    var failures: [SchoolResource: String] = [:]
+    var loadingResources: Set<SchoolResource> = []
     /// When each section last loaded from the district, matching the website.
-    @Published var lastUpdated: [String: Date] = [:]
-    @Published var isLoading = false
-    @Published var gradeError: String?
-    @Published var loginError: String?
-    @Published var startupError: String?
-    @Published var signingOut = false
-    @Published var isUnlocking = false
-    @Published var unlockError: String?
+    var lastUpdated: [String: Date] = [:]
+    var isLoading = false
+    var gradeError: String?
+    var loginError: String?
+    var startupError: String?
+    var signingOut = false
+    var isUnlocking = false
+    var unlockError: String?
     private let client: any SchoolPortal
     private let unlocker: any LocalUnlocking
     private var generation = UUID()
@@ -249,7 +250,7 @@ final class AppStore: ObservableObject {
             let next: Gradebook = try await client.read("grades", term: term ?? gradebook?.currentTerm)
             guard ticket == generation else { return }
             gradebook = next
-            lastUpdated["grades"] = Date()
+            lastUpdated["grades"] = Date.now
             await observeGradedAssignments(next)
         } catch {
             guard ticket == generation, !PortalFailure.isCancellation(error) else { return }
@@ -335,7 +336,7 @@ final class AppStore: ObservableObject {
             let next: ScheduleData = try await client.read("schedule-terms", term: nil)
             guard ticket == generation else { return }
             schedule = next
-            lastUpdated["schedule"] = Date()
+            lastUpdated["schedule"] = Date.now
         } catch {
             guard ticket == generation, !PortalFailure.isCancellation(error) else { return }
             handle(error)
@@ -373,7 +374,7 @@ final class AppStore: ObservableObject {
                 guard ticket == generation else { return }
                 attendance = next
             }
-            lastUpdated[feature.rawValue] = Date()
+            lastUpdated[feature.rawValue] = Date.now
         } catch {
             guard ticket == generation, !PortalFailure.isCancellation(error) else { return }
             handle(error)
@@ -471,7 +472,7 @@ final class AppStore: ObservableObject {
             let next: [SchoolEvent] = try await client.read(resource.rawValue, term: nil)
             if ticket == generation {
                 records[resource] = next
-                lastUpdated[resource.rawValue] = Date()
+                lastUpdated[resource.rawValue] = Date.now
             }
         } catch {
             guard ticket == generation, !PortalFailure.isCancellation(error) else { return }

@@ -51,12 +51,13 @@ private final class GradeNotificationPresenter: NSObject, UNUserNotificationCent
 }
 
 @MainActor
-final class GradeNotifications: ObservableObject {
+@Observable
+final class GradeNotifications {
     static let shared = GradeNotifications()
     static let refreshID = "com.schoolity.app.grades"
-    @Published private(set) var enabled: Bool
-    @Published private(set) var permissionDenied = false
-    @Published private(set) var error: String?
+    private(set) var enabled: Bool
+    private(set) var permissionDenied = false
+    private(set) var error: String?
     private let center = UNUserNotificationCenter.current()
     private let presenter = GradeNotificationPresenter()
     private var snapshot: GradingSnapshot?
@@ -106,7 +107,7 @@ final class GradeNotifications: ObservableObject {
     func scheduleRefresh() {
         guard enabled else { return }
         let request = BGAppRefreshTaskRequest(identifier: Self.refreshID)
-        request.earliestBeginDate = Date(timeIntervalSinceNow: 15 * 60)
+        request.earliestBeginDate = Date.now.addingTimeInterval(15 * 60)
         do { try BGTaskScheduler.shared.submit(request) }
         catch { /* iOS can disable background refresh; foreground checks still run. */ }
     }

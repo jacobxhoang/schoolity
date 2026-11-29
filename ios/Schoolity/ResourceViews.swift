@@ -2,7 +2,7 @@ import SwiftUI
 import QuickLook
 
 struct ResourceView: View {
-    @EnvironmentObject private var store: AppStore
+    @Environment(AppStore.self) private var store
     let resource: SchoolResource
     @State private var previewURL: URL?
     @State private var pendingDownload: String?
@@ -43,35 +43,40 @@ struct ResourceView: View {
 
             if let loaded = store.records[resource] {
                 if loaded.isEmpty {
-                    SchoolityEmptyState(
-                        title: resource == .mail ? "No messages" : "No documents",
-                        description: "Nothing to show from your district yet.",
-                        symbol: resource.symbol
-                    )
-                    .schoolityPageRow(bottom: 12)
+                    Section {
+                        SchoolityEmptyState(
+                            title: resource == .mail ? "No messages" : "No documents",
+                            description: "Nothing to show from your district yet.",
+                            symbol: resource.symbol
+                        )
+                    }
                 } else if results.isEmpty {
-                    SchoolityEmptyState(
-                        title: "No matches",
-                        description: "Nothing here matches “\(trimmedQuery)”.",
-                        symbol: "magnifyingglass"
-                    )
-                    .schoolityPageRow(bottom: 12)
+                    Section {
+                        SchoolityEmptyState(
+                            title: "No matches",
+                            description: "Nothing here matches “\(trimmedQuery)”.",
+                            symbol: "magnifyingglass"
+                        )
+                    }
                 } else {
-                    ForEach(rows, id: \.key) { row in
-                        switch resource {
-                        case .mail: mailRow(row.item, key: row.key)
-                        case .documents: documentRow(row.item, key: row.key)
+                    Section {
+                        ForEach(rows, id: \.key) { row in
+                            switch resource {
+                            case .mail: mailRow(row.item, key: row.key)
+                            case .documents: documentRow(row.item, key: row.key)
+                            }
                         }
                     }
                 }
             } else if store.loadingResources.contains(resource) {
-                ForEach(0..<3, id: \.self) { _ in
-                    ResourceSkeletonRow()
-                        .schoolityPageRow(bottom: 10)
+                Section {
+                    ForEach(0..<3, id: \.self) { _ in
+                        ResourceSkeletonRow()
+                    }
                 }
             }
         }
-        .schoolityPageList()
+        .schoolityList()
         .navigationTitle(resource.title)
         .schoolityNavigationChrome()
         .task { await store.load(resource) }
@@ -107,7 +112,7 @@ struct ResourceView: View {
                             .font(SchoolityText.meta.weight(.semibold))
                             .foregroundStyle(SchoolityPalette.ink)
                             .padding(.bottom, 8)
-                        ForEach(Array(attachments.enumerated()), id: \.offset) { attachmentIndex, attachment in
+                        ForEach(Array(attachments.enumerated()), id: \.element.id) { attachmentIndex, attachment in
                             let rowKey = "mail-\(key)-\(attachmentIndex)"
                             if attachmentIndex > 0 { HairlineDivider() }
                             Button {
@@ -129,7 +134,6 @@ struct ResourceView: View {
                                             .padding(.horizontal, 10)
                                             .padding(.vertical, 5)
                                             .background(SchoolityPalette.field, in: Capsule())
-                                            .overlay { Capsule().strokeBorder(SchoolityPalette.line, lineWidth: 1) }
                                     }
                                 }
                                 .frame(minHeight: 44)
@@ -161,12 +165,10 @@ struct ResourceView: View {
                 }
                 Spacer(minLength: 0)
             }
-            .frame(minHeight: 52)
+            .frame(minHeight: 44)
             .contentShape(Rectangle())
         }
         .tint(SchoolityPalette.muted)
-        .schoolityCard(padding: 16)
-        .schoolityPageRow(bottom: 10)
     }
 
     private func documentRow(_ item: SchoolEvent, key: String) -> some View {
@@ -198,14 +200,12 @@ struct ResourceView: View {
                         .accessibilityHidden(true)
                 }
             }
-            .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
             .contentShape(Rectangle())
         }
         .buttonStyle(SchoolityCardButtonStyle())
         .disabled(pendingDownload != nil || (item.id ?? "").isEmpty)
         .accessibilityHint("Download document, then preview or share")
-        .schoolityCard(padding: 16)
-        .schoolityPageRow(bottom: 10)
     }
 
     private func download(id: String, filename: String, messageID: String? = nil, key: String) {
@@ -235,7 +235,7 @@ private struct ResourceSkeletonRow: View {
             }
             Spacer(minLength: 0)
         }
-        .schoolityCard(padding: 16)
+        .padding(.vertical, 4)
         .accessibilityHidden(true)
     }
 }

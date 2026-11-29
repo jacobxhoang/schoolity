@@ -11,19 +11,13 @@ struct GradeCategoryBreakdown: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text("Category breakdown")
-                .font(SchoolityText.sectionTitle)
-                .tracking(-0.4)
-                .foregroundStyle(SchoolityPalette.ink)
-                .padding(.bottom, 4)
-
             if categories.isEmpty {
                 Text("No categories provided.")
                     .font(SchoolityText.body)
                     .foregroundStyle(SchoolityPalette.muted)
                     .padding(.vertical, 14)
             } else {
-                ForEach(Array(categories.enumerated()), id: \.offset) { index, category in
+                ForEach(Array(categories.enumerated()), id: \.element.name) { index, category in
                     if index > 0 { HairlineDivider() }
                     CategoryGradeRow(category: category, assignments: course.assignments)
                 }
@@ -33,7 +27,7 @@ struct GradeCategoryBreakdown: View {
 }
 
 private struct CategoryGradeRow: View {
-    @EnvironmentObject private var customization: CustomizationStore
+    @Environment(CustomizationStore.self) private var customization
     let category: GradeCategory
     let assignments: [Assignment]
 
@@ -182,7 +176,7 @@ struct AssignmentDetailRow: View {
 }
 
 private struct AssignmentScoreIndicator: View {
-    @EnvironmentObject private var customization: CustomizationStore
+    @Environment(CustomizationStore.self) private var customization
     let score: Double?
 
     var body: some View {
@@ -225,7 +219,7 @@ private enum CoursePreviewData {
         .schoolityNavigationChrome()
     }
     .tint(SchoolityPalette.ink)
-    .environmentObject(CustomizationStore())
+    .environment(CustomizationStore())
 }
 
 #Preview("Course rows – large text, dark") {
@@ -238,6 +232,6 @@ private enum CoursePreviewData {
     .schoolityPageList()
     .environment(\.dynamicTypeSize, .accessibility3)
     .preferredColorScheme(.dark)
-    .environmentObject(CustomizationStore())
+    .environment(CustomizationStore())
 }
 #endif

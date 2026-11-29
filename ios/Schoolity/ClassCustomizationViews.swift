@@ -2,8 +2,8 @@ import SwiftUI
 import UIKit
 
 struct ClassAliasesView: View {
-    @EnvironmentObject private var customization: CustomizationStore
-    @EnvironmentObject private var store: AppStore
+    @Environment(CustomizationStore.self) private var customization
+    @Environment(AppStore.self) private var store
     @State private var editing: ClassAlias?
     @State private var confirmClear = false
 
@@ -32,7 +32,7 @@ struct ClassAliasesView: View {
             }
             Section("Assign to classes") {
                 ForEach(classes, id: \.self) { title in
-                    NavigationLink { ClassLinkPicker(title: title) } label: {
+                    NavigationLink(value: SettingsRoute.classLink(title)) {
                         VStack(alignment: .leading, spacing: 4) {
                             Text(title)
                             if let alias = customization.settings.alias(for: title) {
@@ -61,7 +61,7 @@ struct ClassAliasesView: View {
 }
 
 struct ClassLinkPicker: View {
-    @EnvironmentObject private var customization: CustomizationStore
+    @Environment(CustomizationStore.self) private var customization
     @State private var adding: ClassAlias?
     let title: String
     var body: some View {
@@ -109,11 +109,12 @@ struct ClassAppearanceSheet: View {
             ClassLinkPicker(title: title)
                 .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
         }
+        .presentationDetents([.medium, .large])
     }
 }
 
 private struct ClassAliasEditor: View {
-    @EnvironmentObject private var customization: CustomizationStore
+    @Environment(CustomizationStore.self) private var customization
     @Environment(\.dismiss) private var dismiss
     @State var alias: ClassAlias
     var linkTo: String? = nil
@@ -146,7 +147,7 @@ private struct ClassAliasEditor: View {
                                                 in: RoundedRectangle(cornerRadius: 8))
                             }
                             .buttonStyle(.borderless)
-                            .accessibilityLabel(symbol.replacingOccurrences(of: ".", with: " "))
+                            .accessibilityLabel(symbol.replacing(".", with: " "))
                             .accessibilityAddTraits(alias.symbol == symbol ? .isSelected : [])
                         }
                     }

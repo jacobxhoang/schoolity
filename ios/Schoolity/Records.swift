@@ -143,7 +143,7 @@ enum StudentRecordFormat {
 
     static func credit(_ value: Double?) -> String {
         guard let value, value.isFinite else { return "—" }
-        return String(format: "%.2f", value)
+        return value.formatted(.number.precision(.fractionLength(2)).locale(SchoolityNumber.locale))
     }
 
     static func value(_ value: String) -> String {

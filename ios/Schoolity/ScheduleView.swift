@@ -1,55 +1,53 @@
 import SwiftUI
 
 struct ScheduleView: View {
-    @EnvironmentObject private var store: AppStore
+    @Environment(AppStore.self) private var store
     @State private var selectedTerm: Int?
 
     var body: some View {
         List {
             if let schedule = store.schedule {
                 if schedule.terms.isEmpty {
-                    SchoolityEmptyState(
-                        title: "No schedule",
-                        description: "No schedule was returned. Refresh to try again.",
-                        symbol: "calendar"
-                    )
-                    .schoolityPageRow(bottom: 12)
+                    Section {
+                        SchoolityEmptyState(
+                            title: "No schedule",
+                            description: "No schedule was returned. Refresh to try again.",
+                            symbol: "calendar"
+                        )
+                    }
                 } else {
                     if schedule.terms.count > 1 {
-                        termLine(schedule)
-                            .schoolityPageRow(bottom: 12)
+                        Section {
+                            termLine(schedule)
+                        }
                     }
                     if let term = visibleTerm(in: schedule) {
-                        SectionHeading(title: term.name, count: term.classes.count)
-                            .schoolityPageRow(bottom: 10)
-
-                        if term.classes.isEmpty {
-                            SchoolityEmptyState(
-                                title: "No classes",
-                                description: "No classes were returned for this term.",
-                                symbol: "calendar"
-                            )
-                            .schoolityPageRow(bottom: 12)
-                        } else {
-                            VStack(spacing: 0) {
-                                ForEach(Array(term.classes.enumerated()), id: \.element.id) { index, course in
-                                    if index > 0 { HairlineDivider() }
+                        Section {
+                            if term.classes.isEmpty {
+                                SchoolityEmptyState(
+                                    title: "No classes",
+                                    description: "No classes were returned for this term.",
+                                    symbol: "calendar"
+                                )
+                            } else {
+                                ForEach(term.classes) { course in
                                     ScheduleClassRow(course: course)
                                 }
                             }
-                            .schoolityCard(padding: 16)
-                            .schoolityPageRow(bottom: 12)
+                        } header: {
+                            SectionHeading(title: term.name, count: term.classes.count)
                         }
                     }
                 }
             } else if store.isLoadingSchedule {
-                ForEach(0..<3, id: \.self) { _ in
-                    ScheduleSkeletonRow()
-                        .schoolityPageRow(bottom: 10)
+                Section {
+                    ForEach(0..<3, id: \.self) { _ in
+                        ScheduleSkeletonRow()
+                    }
                 }
             }
         }
-        .schoolityPageList()
+        .schoolityList()
         // A failed refresh keeps the last schedule on screen, so the failure is
         // pinned above the list instead of sitting below rows nobody scrolls to.
         .safeAreaInset(edge: .top, spacing: 0) {
@@ -75,47 +73,12 @@ struct ScheduleView: View {
     }
 
     private func termLine(_ schedule: ScheduleData) -> some View {
-        let term = Binding(get: { termID(schedule) }, set: { selectedTerm = $0 })
-        return SchoolityMenu(
-            title: "Term",
-            options: schedule.terms.map {
-                SchoolityMenuOption(value: $0.id, label: $0.name)
-            },
-            value: term
-        ) { isOpen in
-            HStack(spacing: 10) {
-                Text("Term")
-                    .font(.subheadline)
-                    .foregroundStyle(SchoolityPalette.muted)
-                HStack(spacing: 6) {
-                    Text(visibleTerm(in: schedule)?.name ?? "Term")
-                        .font(.subheadline.weight(.medium))
-                        .foregroundStyle(SchoolityPalette.ink)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                    SchoolityMenuChevron(isOpen: isOpen)
-                }
-                Spacer(minLength: 8)
-            }
-            .padding(.horizontal, 14)
-            .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
-            .contentShape(Rectangle())
-            .background(
-                SchoolityPalette.panel,
-                in: RoundedRectangle(
-                    cornerRadius: SchoolityRadius.panel,
-                    style: .continuous
-                )
-            )
-            .overlay {
-                RoundedRectangle(
-                    cornerRadius: SchoolityRadius.panel,
-                    style: .continuous
-                )
-                .strokeBorder(SchoolityPalette.line, lineWidth: 1)
-                .allowsHitTesting(false)
+        Picker("Term", selection: Binding(get: { termID(schedule) }, set: { selectedTerm = $0 })) {
+            ForEach(schedule.terms) { term in
+                Text(term.name).tag(term.id)
             }
         }
+        .pickerStyle(.menu)
     }
 
     private func visibleTerm(in schedule: ScheduleData) -> ScheduleTerm? {
@@ -134,7 +97,7 @@ struct ScheduleView: View {
 }
 
 private struct ScheduleClassRow: View {
-    @EnvironmentObject private var customization: CustomizationStore
+    @Environment(CustomizationStore.self) private var customization
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var customizing = false
     let course: ScheduleClass
@@ -174,27 +137,19 @@ private struct ScheduleClassRow: View {
                     .foregroundStyle(SchoolityPalette.ink)
                     .frame(minWidth: 36, minHeight: 36)
                     .background(SchoolityPalette.field, in: Circle())
-                    .overlay { Circle().strokeBorder(SchoolityPalette.line, lineWidth: 1) }
                     .accessibilityLabel("Period \(course.period)")
                     .accessibilityIdentifier("schedule-period-\(course.id)")
             }
             // Class appearance stays reachable by press and hold, but the row
             // also shows it, so nobody has to guess the gesture.
-            Button {
+            Button("Customize \(customization.name(for: course.title))", systemImage: "paintbrush") {
                 customizing = true
-            } label: {
-                Image(systemName: "paintbrush")
-                    .font(SchoolityText.body)
-                    .foregroundStyle(SchoolityPalette.muted)
-                    .frame(width: 44, height: 44)
-                    .contentShape(Rectangle())
             }
+            .labelStyle(.iconOnly)
+            .frame(width: 44, height: 44)
             .buttonStyle(SchoolityCardButtonStyle())
-            .accessibilityLabel("Customize \(customization.name(for: course.title))")
         }
-        .frame(minHeight: 56)
-        .padding(.vertical, 8)
-        .contextMenu { Button("Customize class", systemImage: "paintbrush") { customizing = true } }
+        .padding(.vertical, 2)
         .sheet(isPresented: $customizing) { ClassAppearanceSheet(title: course.title) }
     }
 }
@@ -211,7 +166,7 @@ private struct ScheduleSkeletonRow: View {
             }
             Spacer(minLength: 0)
         }
-        .schoolityCard(padding: 16)
+        .padding(.vertical, 4)
         .accessibilityHidden(true)
     }
 }

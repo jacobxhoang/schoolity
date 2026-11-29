@@ -20,6 +20,22 @@ struct StoredColor: Codable, Equatable, Sendable {
     }
 
     var color: Color { Color(red: red, green: green, blue: blue) }
+
+    /// WCAG relative luminance of the stored color.
+    private var luminance: Double {
+        func channel(_ value: Double) -> Double {
+            value <= 0.03928 ? value / 12.92 : pow((value + 0.055) / 1.055, 2.4)
+        }
+        return 0.2126 * channel(red) + 0.7152 * channel(green) + 0.0722 * channel(blue)
+    }
+
+    /// Whichever of white or black has more contrast on this color, so a fill
+    /// this light or this dark never takes a label it hides.
+    var readableTextColor: Color {
+        let white = 1.05 / (luminance + 0.05)
+        let black = (luminance + 0.05) / 0.05
+        return white >= black ? .white : .black
+    }
 }
 
 struct GradeColorRule: Codable, Equatable, Identifiable, Sendable {
@@ -83,8 +99,9 @@ struct CustomizationSettings: Codable, Equatable, Sendable {
 }
 
 @MainActor
-final class CustomizationStore: ObservableObject {
-    @Published private(set) var settings: CustomizationSettings
+@Observable
+final class CustomizationStore {
+    private(set) var settings: CustomizationSettings
     private let defaults: UserDefaults
     private static let key = "schoolity.customization.v1"
 
@@ -104,6 +121,12 @@ final class CustomizationStore: ObservableObject {
 
     /// The signed-in default is the website's ink, not the teal sign-in accent.
     var accentColor: Color { settings.accent?.color ?? SchoolityPalette.ink }
+    /// The filled primary action takes the accent, and its label is chosen for
+    /// contrast with that fill instead of being the tint as well.
+    var primaryAction: SchoolityPrimaryAction {
+        guard let accent = settings.accent else { return .ink }
+        return SchoolityPrimaryAction(fill: accent.color, label: accent.readableTextColor)
+    }
     /// `nil` follows the iPhone's Light or Dark Mode, as before.
     var colorScheme: ColorScheme? {
         switch settings.appearance ?? .system {
