@@ -35,7 +35,7 @@ jobs:
       fail-fast: false
       matrix:
         suite: [Unit, Light-Grades, Light-Other, Dark]
-    runs-on: macos-15
+    runs-on: macos-26
     env:
       CI_TEST_COVERAGE: ${{ inputs.keep_test_evidence && 'YES' || 'NO' }}
     timeout-minutes: 45
