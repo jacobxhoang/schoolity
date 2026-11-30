@@ -11,6 +11,7 @@ on:
   pull_request:
     paths:
       - "ios/**"
+      - "!ios/**/*.md"
       - ".github/workflows/ios.yml"
   workflow_dispatch:
     inputs:
@@ -125,6 +126,7 @@ jobs:
       - name: Configure simulator tests
         env:
           SUITE: ${{ matrix.suite }}
+          KEEP_EVIDENCE: ${{ inputs.keep_test_evidence }}
         run: |
           set -euo pipefail
           shopt -s nullglob
@@ -135,13 +137,12 @@ jobs:
           fi
           echo "XCTESTRUN=${runs[0]}" >> "$GITHUB_ENV"
           [[ "$SUITE" != Unit ]] || exit 0
-          xcrun simctl status_bar "$SIMULATOR_ID" override --time '9:41' --dataNetwork wifi --wifiMode active --wifiBars 3 --batteryState charged --batteryLevel 100
+          if [[ "$KEEP_EVIDENCE" == true ]]; then
+            xcrun simctl status_bar "$SIMULATOR_ID" override --time '9:41' --dataNetwork wifi --wifiMode active --wifiBars 3 --batteryState charged --batteryLevel 100
+          fi
           if [[ "$SUITE" == Dark ]]; then
             xcrun simctl ui "$SIMULATOR_ID" appearance dark
             xcrun simctl ui "$SIMULATOR_ID" content_size accessibility-extra-extra-extra-large
-          else
-            xcrun simctl ui "$SIMULATOR_ID" appearance light
-            xcrun simctl ui "$SIMULATOR_ID" content_size large
           fi
       - name: Run calculator, session and decoding tests
         if: matrix.suite == 'Unit'
@@ -150,6 +151,7 @@ jobs:
         if: startsWith(matrix.suite, 'Light-')
         env:
           SUITE: ${{ matrix.suite }}
+          KEEP_EVIDENCE: ${{ inputs.keep_test_evidence }}
         run: |
           set -euo pipefail
           grades=(
@@ -167,6 +169,9 @@ jobs:
             filters=(-only-testing:SchoolityUITests
               -skip-testing:SchoolityUITests/SchoolityUITests/testAccessibilityGradebookAndCourse
               -skip-testing:SchoolityUITests/SchoolityUITests/testSavedSignInCanUnlock)
+            if [[ "$KEEP_EVIDENCE" != true ]]; then
+              filters+=(-skip-testing:SchoolityUITests/SchoolityUITests/testScheduleAndRecordsScreenshots)
+            fi
             flag=-skip-testing
           fi
           for test in "${grades[@]}"; do

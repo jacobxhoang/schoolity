@@ -7,6 +7,7 @@ on:
     branches: [main]
     paths:
       - "ios/**"
+      - "!ios/**/*.md"
       - ".github/workflows/ios-ipa.yml"
       - ".github/workflows/ios.yml"
   workflow_dispatch:
