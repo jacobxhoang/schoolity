@@ -70,11 +70,6 @@ jobs:
       - name: Compile simulator tests
         if: matrix.suite == 'Unit' && steps.products.outputs.cache-hit != 'true'
         run: bash CI/build-simulator-tests.sh
-      - name: Unpack cached simulator tests
-        if: matrix.suite == 'Unit' && steps.products.outputs.cache-hit == 'true'
-        run: |
-          mkdir -p DerivedData/Build/Products
-          tar -C DerivedData/Build/Products -xzf "$RUNNER_TEMP/simulator-tests.tar.gz"
       - name: Share compiled tests with UI runners
         if: matrix.suite == 'Unit'
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
@@ -128,7 +123,11 @@ jobs:
           python3 -u CI/boot-simulator.py "$SIMULATOR_ID" > build/simulator.log 2>&1 &
           boot_pid=$!
           trap 'kill "$boot_pid" 2>/dev/null || true' EXIT
-          if [[ "$SUITE" != Unit ]]; then
+          if [[ "$SUITE" == Unit && ! -d DerivedData/Build/Products ]]; then
+            # Forward the cache hit to the other runners before unpacking locally.
+            mkdir -p DerivedData/Build/Products
+            tar -C DerivedData/Build/Products -xzf "$RUNNER_TEMP/simulator-tests.tar.gz"
+          elif [[ "$SUITE" != Unit ]]; then
             # The Unit runner uploads this archive from the same run and commit.
             deadline=$((SECONDS + 90))
             while true; do
@@ -184,7 +183,6 @@ jobs:
             testGradebookWhatIfAndCollapsedInbox
             testCourseBreakdownAndExpandableAssignments
             testCustomizationSettingsAndSavingGradeColors
-            testCourseHistoryCategoryUsesCreditColumns
             testStudentIDShowsBarcodeAndDistrictNumber
           )
           # The complementary shard automatically picks up new UI tests.
