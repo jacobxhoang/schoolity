@@ -64,12 +64,6 @@ jobs:
         with:
           path: ${{ runner.temp }}/simulator-tests.tar.gz
           key: ${{ steps.toolchain.outputs.cache_key }}
-      - name: Restore compiled tests directly on UI runners
-        if: matrix.suite != 'Unit'
-        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
-        with:
-          path: ${{ runner.temp }}/simulator-tests.tar.gz
-          key: ${{ steps.toolchain.outputs.cache_key }}
       - name: Compile simulator tests
         if: matrix.suite == 'Unit' && steps.products.outputs.cache-hit != 'true'
         run: |
@@ -118,14 +112,31 @@ jobs:
           PY
       - name: Start the simulator
         run: xcrun simctl boot "$SIMULATOR_ID" || xcrun simctl list devices booted | grep -F "$SIMULATOR_ID"
+      - name: Restore compiled tests directly on UI runners
+        if: matrix.suite != 'Unit'
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ${{ runner.temp }}/simulator-tests.tar.gz
+          key: ${{ steps.toolchain.outputs.cache_key }}
       - name: Prepare simulator and tests in parallel
         timeout-minutes: 12
         env:
           GH_TOKEN: ${{ github.token }}
+          KEEP_EVIDENCE: ${{ inputs.keep_test_evidence }}
           SUITE: ${{ matrix.suite }}
         run: |
           set -euo pipefail
-          python3 -u CI/boot-simulator.py "$SIMULATOR_ID" > build/simulator.log 2>&1 &
+          (
+            python3 -u CI/boot-simulator.py "$SIMULATOR_ID"
+            [[ "$SUITE" != Unit ]] || exit 0
+            if [[ "$KEEP_EVIDENCE" == true ]]; then
+              xcrun simctl status_bar "$SIMULATOR_ID" override --time '9:41' --dataNetwork wifi --wifiMode active --wifiBars 3 --batteryState charged --batteryLevel 100
+            fi
+            if [[ "$SUITE" == Dark ]]; then
+              xcrun simctl ui "$SIMULATOR_ID" appearance dark
+              xcrun simctl ui "$SIMULATOR_ID" content_size accessibility-extra-extra-extra-large
+            fi
+          ) > build/simulator.log 2>&1 &
           boot_pid=$!
           trap 'kill "$boot_pid" 2>/dev/null || true' EXIT
           if [[ -f "$RUNNER_TEMP/simulator-tests.tar.gz" && ! -d DerivedData/Build/Products ]]; then
@@ -152,10 +163,7 @@ jobs:
           if ! wait "$boot_pid"; then cat build/simulator.log; exit 1; fi
           trap - EXIT
           cat build/simulator.log
-      - name: Configure simulator tests
-        env:
-          SUITE: ${{ matrix.suite }}
-          KEEP_EVIDENCE: ${{ inputs.keep_test_evidence }}
+      - name: Locate compiled test plan
         run: |
           set -euo pipefail
           shopt -s nullglob
@@ -165,14 +173,6 @@ jobs:
             exit 1
           fi
           echo "XCTESTRUN=${runs[0]}" >> "$GITHUB_ENV"
-          [[ "$SUITE" != Unit ]] || exit 0
-          if [[ "$KEEP_EVIDENCE" == true ]]; then
-            xcrun simctl status_bar "$SIMULATOR_ID" override --time '9:41' --dataNetwork wifi --wifiMode active --wifiBars 3 --batteryState charged --batteryLevel 100
-          fi
-          if [[ "$SUITE" == Dark ]]; then
-            xcrun simctl ui "$SIMULATOR_ID" appearance dark
-            xcrun simctl ui "$SIMULATOR_ID" content_size accessibility-extra-extra-extra-large
-          fi
       - name: Run calculator, session and decoding tests
         if: matrix.suite == 'Unit'
         run: bash CI/run-simulator-tests.sh Unit unit-tests -only-testing:SchoolityTests
