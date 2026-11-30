@@ -36,6 +36,8 @@ jobs:
       matrix:
         suite: [Unit, Light-Grades, Light-Other, Dark]
     runs-on: macos-15
+    env:
+      CI_TEST_COVERAGE: ${{ inputs.keep_test_evidence && 'YES' || 'NO' }}
     timeout-minutes: 45
     defaults:
       run:
@@ -46,10 +48,33 @@ jobs:
         with:
           persist-credentials: false
       - name: Select Xcode
+        if: matrix.suite != 'Unit'
         run: bash CI/select-xcode.sh
-      - name: Compile simulator tests
+      - name: Prepare Xcode project
         if: matrix.suite == 'Unit'
+        run: bash CI/prepare-xcode.sh
+      - name: Identify the simulator toolchain
+        if: matrix.suite == 'Unit'
+        id: toolchain
+        run: |
+          set -euo pipefail
+          fingerprint=$( { xcodebuild -version; xcodegen --version; xcrun --sdk iphonesimulator --show-sdk-build-version; echo "$ImageVersion"; } | shasum -a 256 | cut -d' ' -f1)
+          echo "fingerprint=$fingerprint" >> "$GITHUB_OUTPUT"
+      - name: Cache compiled simulator tests
+        if: matrix.suite == 'Unit'
+        id: products
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ${{ runner.temp }}/simulator-tests.tar.gz
+          key: simulator-tests-v1-${{ runner.arch }}-${{ steps.toolchain.outputs.fingerprint }}-${{ env.CI_TEST_COVERAGE }}-${{ hashFiles('ios/Schoolity/**', 'ios/SchoolityTests/**', 'ios/SchoolityUITests/**', 'ios/CI/**', 'ios/project.yml') }}
+      - name: Compile simulator tests
+        if: matrix.suite == 'Unit' && steps.products.outputs.cache-hit != 'true'
         run: bash CI/build-simulator-tests.sh
+      - name: Unpack cached simulator tests
+        if: matrix.suite == 'Unit' && steps.products.outputs.cache-hit == 'true'
+        run: |
+          mkdir -p DerivedData/Build/Products
+          tar -C DerivedData/Build/Products -xzf "$RUNNER_TEMP/simulator-tests.tar.gz"
       - name: Share compiled tests with UI runners
         if: matrix.suite == 'Unit'
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
@@ -114,6 +139,7 @@ jobs:
                 break
               fi
               if (( SECONDS >= deadline )); then
+                bash CI/prepare-xcode.sh
                 bash CI/build-simulator-tests.sh
                 break
               fi
