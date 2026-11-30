@@ -26,12 +26,12 @@
       "versions": [
         {
           "version": "1.0.0",
-          "buildVersion": "42",
+          "buildVersion": "43",
           "date": "2026-11-30",
           "downloadURL": "https://github.com/jacobxhoang/schoolity/releases/download/nightly/Schoolity.ipa",
-          "size": 775342,
+          "size": 775343,
           "minOSVersion": "17.0",
-          "sha256": "35c494f385f15a0266ba2bf039e883082e66e5fbc5951a9d0360184643143b31"
+          "sha256": "0610715879e90bec7335a9fa4dec91c37833f28a2a62a0582733ad0ac2aae769"
         }
       ]
     }
