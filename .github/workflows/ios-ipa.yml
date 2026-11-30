@@ -59,6 +59,9 @@ jobs:
 
   test:
     name: Run iPhone simulator tests
+    permissions:
+      contents: read
+      actions: read
     uses: ./.github/workflows/ios.yml
     with:
       keep_test_evidence: ${{ inputs.keep_test_evidence || false }}

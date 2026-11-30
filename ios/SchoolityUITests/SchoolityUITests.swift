@@ -47,22 +47,15 @@ final class SchoolityUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Student Info"].waitForExistence(timeout: 5))
     }
 
-    func testLoginHasNoAnonymousEntry() {
-        let app = XCUIApplication()
-        app.launchArguments = ["--ui-login"]
-        app.launch()
-        XCTAssertTrue(app.textFields["login.username"].waitForExistence(timeout: 10))
-        XCTAssertFalse(app.buttons["login.submit"].isEnabled)
-        XCTAssertFalse(app.tabBars.firstMatch.exists)
-        capture("login")
-    }
-
     func testLoginFieldsRemainUsableWithKeyboard() {
         let app = XCUIApplication()
         app.launchArguments = ["--ui-login"]
         app.launch()
         let username = app.textFields["login.username"]
         XCTAssertTrue(username.waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["login.submit"].isEnabled)
+        XCTAssertFalse(app.tabBars.firstMatch.exists)
+        capture("login")
         username.tap()
         username.typeText("sample")
         let password = app.secureTextFields["login.password"]
@@ -129,6 +122,13 @@ final class SchoolityUITests: XCTestCase {
         let course = app.descendants(matching: .any)["course-sample-math"]
         XCTAssertTrue(course.waitForExistence(timeout: 10))
         course.tap()
+        XCTAssertTrue(app.navigationBars["Algebra II"].waitForExistence(timeout: 5))
+        XCUIDevice.shared.press(.home)
+        app.activate()
+        XCTAssertTrue(app.navigationBars["Algebra II"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.tabBars.buttons["Grades"].isSelected)
+        XCTAssertFalse(app.buttons["login.unlock"].exists)
+        XCTAssertFalse(app.textFields["login.username"].exists)
         let picker = app.segmentedControls.firstMatch
         reveal(picker, in: app)
         picker.buttons["Breakdown"].tap()
@@ -145,22 +145,6 @@ final class SchoolityUITests: XCTestCase {
         edit.tap()
         XCTAssertTrue(app.textFields["Assignment title"].waitForExistence(timeout: 5))
         app.buttons["Cancel"].tap()
-    }
-
-    func testReturningFromHomeKeepsTheOpenCourse() {
-        let app = XCUIApplication()
-        app.launchArguments = ["--ui-testing"]
-        app.launch()
-        let course = app.descendants(matching: .any)["course-sample-math"]
-        XCTAssertTrue(course.waitForExistence(timeout: 10))
-        course.tap()
-        XCTAssertTrue(app.navigationBars["Algebra II"].waitForExistence(timeout: 5))
-        XCUIDevice.shared.press(.home)
-        app.activate()
-        XCTAssertTrue(app.navigationBars["Algebra II"].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.tabBars.buttons["Grades"].isSelected)
-        XCTAssertFalse(app.buttons["login.unlock"].exists)
-        XCTAssertFalse(app.textFields["login.username"].exists)
     }
 
     func testCustomizationSettingsAndSavingGradeColors() {

@@ -21,6 +21,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: ios-tests-${{ github.workflow }}-${{ github.ref }}
@@ -91,31 +92,39 @@ jobs:
           PY
       - name: Start the simulator
         run: xcrun simctl boot "$SIMULATOR_ID" || xcrun simctl list devices booted | grep -F "$SIMULATOR_ID"
-      - name: Wait for the simulator
+      - name: Prepare simulator and tests in parallel
         timeout-minutes: 12
-        run: |
-          set -eo pipefail
-          python3 -u CI/boot-simulator.py "$SIMULATOR_ID" 2>&1 | tee build/simulator.log
-      - name: Download shared simulator tests
-        if: matrix.suite != 'Unit'
-        id: shared
-        continue-on-error: true
-        uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
-        with:
-          name: simulator-tests
-          path: ${{ runner.temp }}/shared-tests
-      - name: Load the test products for this run
-        if: matrix.suite != 'Unit'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SUITE: ${{ matrix.suite }}
         run: |
           set -euo pipefail
-          if [[ "${{ steps.shared.outcome }}" == success ]]; then
-            mkdir -p DerivedData/Build/Products
-            tar -C DerivedData/Build/Products -xzf "$RUNNER_TEMP/shared-tests/simulator-tests.tar.gz"
-          else
-            echo "Shared tests unavailable; compiling on this runner."
-            bash CI/build-simulator-tests.sh
+          python3 -u CI/boot-simulator.py "$SIMULATOR_ID" > build/simulator.log 2>&1 &
+          boot_pid=$!
+          trap 'kill "$boot_pid" 2>/dev/null || true' EXIT
+          if [[ "$SUITE" != Unit ]]; then
+            # The Unit runner uploads this archive from the same run and commit.
+            deadline=$((SECONDS + 90))
+            while true; do
+              if gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" \
+                --name simulator-tests --dir "$RUNNER_TEMP/shared-tests"; then
+                mkdir -p DerivedData/Build/Products
+                tar -C DerivedData/Build/Products -xzf "$RUNNER_TEMP/shared-tests/simulator-tests.tar.gz"
+                break
+              fi
+              if (( SECONDS >= deadline )); then
+                bash CI/build-simulator-tests.sh
+                break
+              fi
+              sleep 5
+            done
           fi
+          if ! wait "$boot_pid"; then cat build/simulator.log; exit 1; fi
+          trap - EXIT
+          cat build/simulator.log
       - name: Configure simulator tests
+        env:
+          SUITE: ${{ matrix.suite }}
         run: |
           set -euo pipefail
           shopt -s nullglob
@@ -125,9 +134,15 @@ jobs:
             exit 1
           fi
           echo "XCTESTRUN=${runs[0]}" >> "$GITHUB_ENV"
+          [[ "$SUITE" != Unit ]] || exit 0
           xcrun simctl status_bar "$SIMULATOR_ID" override --time '9:41' --dataNetwork wifi --wifiMode active --wifiBars 3 --batteryState charged --batteryLevel 100
-          xcrun simctl ui "$SIMULATOR_ID" appearance light
-          xcrun simctl ui "$SIMULATOR_ID" content_size large
+          if [[ "$SUITE" == Dark ]]; then
+            xcrun simctl ui "$SIMULATOR_ID" appearance dark
+            xcrun simctl ui "$SIMULATOR_ID" content_size accessibility-extra-extra-extra-large
+          else
+            xcrun simctl ui "$SIMULATOR_ID" appearance light
+            xcrun simctl ui "$SIMULATOR_ID" content_size large
+          fi
       - name: Run calculator, session and decoding tests
         if: matrix.suite == 'Unit'
         run: bash CI/run-simulator-tests.sh Unit unit-tests -only-testing:SchoolityTests
@@ -140,7 +155,6 @@ jobs:
           grades=(
             testGradebookWhatIfAndCollapsedInbox
             testCourseBreakdownAndExpandableAssignments
-            testReturningFromHomeKeepsTheOpenCourse
             testCustomizationSettingsAndSavingGradeColors
             testCourseHistoryCategoryUsesCreditColumns
             testStudentIDShowsBarcodeAndDistrictNumber
@@ -150,7 +164,9 @@ jobs:
             filters=()
             flag=-only-testing
           else
-            filters=(-only-testing:SchoolityUITests -skip-testing:SchoolityUITests/SchoolityUITests/testAccessibilityGradebookAndCourse)
+            filters=(-only-testing:SchoolityUITests
+              -skip-testing:SchoolityUITests/SchoolityUITests/testAccessibilityGradebookAndCourse
+              -skip-testing:SchoolityUITests/SchoolityUITests/testSavedSignInCanUnlock)
             flag=-skip-testing
           fi
           for test in "${grades[@]}"; do
@@ -161,10 +177,8 @@ jobs:
         if: matrix.suite == 'Dark'
         run: |
           set -euo pipefail
-          xcrun simctl ui "$SIMULATOR_ID" appearance dark
-          xcrun simctl ui "$SIMULATOR_ID" content_size accessibility-extra-extra-extra-large
           bash CI/run-simulator-tests.sh Dark ui-dark \
-            -only-testing:SchoolityUITests/SchoolityUITests/testLoginHasNoAnonymousEntry \
+            -only-testing:SchoolityUITests/SchoolityUITests/testLoginFieldsRemainUsableWithKeyboard \
             -only-testing:SchoolityUITests/SchoolityUITests/testAccessibilityGradebookAndCourse \
             -only-testing:SchoolityUITests/SchoolityUITests/testScheduleAndRecordsScreenshots \
             -only-testing:SchoolityUITests/SchoolityUITests/testSavedSignInCanUnlock \
