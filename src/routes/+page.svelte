@@ -1305,7 +1305,11 @@
                 values={trend(activeCourse)}
                 dates={activeCourse.assignments
                   .filter(
-                    (a) => a.earned !== null && !a.excluded && !a.emptyPossible,
+                    (a) =>
+                      a.earned !== null &&
+                      !a.excluded &&
+                      !a.hidden &&
+                      !a.emptyPossible,
                   )
                   .toSorted((a, b) => Date.parse(a.due) - Date.parse(b.due))
                   .map((a) => a.due)}
@@ -1386,6 +1390,7 @@
                         />{:else}<strong>{a.title}</strong
                         >{/if}{#if a.hypothetical}<span class="tiny-tag"
                           >Hypothetical</span
+                        >{/if}{#if a.hidden}<small>Hidden</small
                         >{/if}{#if a.excluded}<small
                           >Excluded from calculation</small
                         >{/if}</td
@@ -1586,9 +1591,11 @@
                         <span class="recent-assignment-score"
                           >{assignment.excluded
                             ? "Not for grading"
-                            : assignment.earned === null
-                              ? "Not graded"
-                              : `${assignment.earned} / ${assignment.possible}`}</span
+                            : assignment.hidden
+                              ? "Hidden"
+                              : assignment.earned === null
+                                ? "Not graded"
+                                : `${assignment.earned} / ${assignment.possible}`}</span
                         >
                       </span>
                     </button>

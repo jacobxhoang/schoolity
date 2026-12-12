@@ -171,6 +171,7 @@ struct RecentAssignmentRow: View {
     private var scoreLabel: String {
         let assignment = item.assignment
         if assignment.excluded == true { return "Not for grading" }
+        if assignment.hidden == true { return "Hidden" }
         guard let earned = assignment.earned else {
             let possible = assignment.possible
             guard possible.isFinite, possible > 0 else { return "Not graded" }

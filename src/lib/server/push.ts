@@ -83,6 +83,7 @@ export function newlyGraded(
     for (const assignment of course.assignments) {
       if (
         assignment.excluded ||
+        assignment.hidden ||
         assignment.hypothetical ||
         assignment.earned === null ||
         !Number.isFinite(assignment.earned)

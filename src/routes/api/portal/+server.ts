@@ -12,6 +12,8 @@ import {
 import { rememberedLoginKey } from "$lib/server/remembered-login";
 import { gradeCacheIdentity } from "$lib/server/grade-cache-identity";
 import { readRecords } from "$lib/records";
+import { withHiddenAssignments } from "$lib/server/hidden";
+import type { GradeData } from "$lib/model";
 export const POST: RequestHandler = async ({
   request,
   cookies,
@@ -101,11 +103,13 @@ export const POST: RequestHandler = async ({
       input.normalized === true && resource !== "history-subject";
     const payload = !normalized
       ? data
-      : resource === "schedule-terms"
-        ? schedule(data)
-        : ["student", "history", "attendance"].includes(resource)
-          ? readRecords(resource, data)
-          : nativeData(data, resource);
+      : resource === "grades"
+        ? withHiddenAssignments(nativeData(data, resource) as GradeData, data)
+        : resource === "schedule-terms"
+          ? schedule(data)
+          : ["student", "history", "attendance"].includes(resource)
+            ? readRecords(resource, data)
+            : nativeData(data, resource);
     return json(
       {
         data: payload,

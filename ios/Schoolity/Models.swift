@@ -9,11 +9,17 @@ struct Assignment: Codable, Identifiable, Equatable, Hashable {
     var due: String
     var excluded: Bool?
     var hypothetical: Bool?
+    /// The district hides this assignment's score until it publishes it.
+    var hidden: Bool?
 }
 
 struct GradeCategory: Codable, Equatable, Hashable {
     var name: String
     var weight: Double
+    /// The district's own points for this category, when its gradebook
+    /// calculation summary sends them; the app otherwise sums assignments.
+    var points: Double? = nil
+    var possible: Double? = nil
 }
 
 struct Course: Codable, Identifiable, Equatable, Hashable {
@@ -110,7 +116,8 @@ enum SchoolResource: String, CaseIterable {
 enum GradeMath {
     static func calculate(_ course: Course) -> Double? {
         let active = course.assignments.filter {
-            $0.excluded != true && $0.earned?.isFinite == true && $0.possible.isFinite && $0.possible >= 0
+            $0.excluded != true && $0.hidden != true && $0.earned?.isFinite == true
+                && $0.possible.isFinite && $0.possible >= 0
         }
         guard !active.isEmpty else { return nil }
         if !course.categories.contains(where: { $0.weight > 0 }) {
@@ -120,6 +127,14 @@ enum GradeMath {
         var result = 0.0
         var weight = 0.0
         for category in course.categories where category.weight > 0 && category.weight.isFinite {
+            // A district category total includes extra credit the assignment
+            // list may not, so it takes precedence and the estimate matches
+            // the percentages the breakdown shows.
+            if let points = category.points, let possible = category.possible, possible > 0 {
+                result += points / possible * category.weight
+                weight += category.weight
+                continue
+            }
             let tasks = active.filter { $0.category == category.name }
             let possible = tasks.reduce(0) { $0 + $1.possible }
             if possible > 0 {
@@ -146,7 +161,8 @@ enum GradeMath {
         formatter.timeZone = TimeZone(secondsFromGMT: 0)
         var ordered: [(assignment: Assignment, index: Int, date: Date)] = []
         for (index, assignment) in course.assignments.enumerated() {
-            guard assignment.excluded != true, assignment.earned?.isFinite == true else { continue }
+            guard assignment.excluded != true, assignment.hidden != true,
+                  assignment.earned?.isFinite == true else { continue }
             let due = date(assignment.due, iso: iso, formatter: formatter) ?? Date.distantFuture
             ordered.append((assignment: assignment, index: index, date: due))
         }
@@ -231,6 +247,12 @@ enum GradeMath {
 
     static func points(_ score: Double) -> String {
         score.formatted(.number.precision(.fractionLength(0...2)).locale(SchoolityNumber.locale))
+    }
+
+    /// A district category total, always with the two decimals its gradebook
+    /// calculation summary prints (`343.50 / 342.00`).
+    static func districtPoints(_ score: Double) -> String {
+        score.formatted(.number.precision(.fractionLength(2)).locale(SchoolityNumber.locale))
     }
 
     static func input(_ score: Double) -> String {

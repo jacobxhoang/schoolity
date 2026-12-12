@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { calculate, trend, type Course } from "../src/lib/model.ts";
 import { grades } from "../src/lib/portal-data.ts";
+import { withHiddenAssignments } from "../src/lib/server/hidden.ts";
 const course: Course = {
   id: "test",
   name: "Test",
@@ -120,6 +121,38 @@ test("mobile JSON mapping preserves term zero and missing scores", () => {
   assert.equal(result.courses[0].assignments[2].possible, 50);
   assert.equal(result.courses[0].assignments[3].possible, 0);
   assert.equal(result.courses[0].assignments[4].possible, 50);
+});
+test("hidden assignments are detected but kept out of the estimate", () => {
+  const payload = {
+    reportingPeriod: { index: 0 },
+    reportingPeriods: [{ index: 0, gradePeriod: "Fall" }],
+    courses: [
+      {
+        courseID: 1,
+        marks: [
+          {
+            calculatedScoreRaw: 100,
+            gradeCalculationSummary: [],
+            assignments: [
+              { gradebookID: 1, point: 10, pointPossible: 10 },
+              {
+                gradebookID: 2,
+                points: "10 Points Possible",
+                notes: "(Hidden)",
+              },
+              { gradebookID: 3, point: 0, pointPossible: 10, hidden: true },
+            ],
+          },
+        ],
+      },
+    ],
+  };
+  const book = withHiddenAssignments(grades(payload), payload);
+  const tasks = book.courses[0].assignments;
+  assert.equal(tasks[0].hidden, undefined);
+  assert.equal(tasks[1].hidden, true);
+  assert.equal(tasks[2].hidden, true);
+  assert.equal(calculate(book.courses[0]), 100);
 });
 test("missing reporting period cannot masquerade as a valid gradebook", () =>
   assert.throws(() => grades({}), /reporting period/));

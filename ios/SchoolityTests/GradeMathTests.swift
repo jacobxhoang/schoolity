@@ -40,6 +40,15 @@ final class GradeMathTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(GradeMath.calculate(weighted)), 86, accuracy: 0.0001)
     }
 
+    func testHiddenAssignmentsAreShownButKeptOutOfTheEstimate() throws {
+        var value = course()
+        value.assignments[0].hidden = true
+        XCTAssertEqual(try XCTUnwrap(GradeMath.calculate(value)), 80, accuracy: 0.0001)
+        XCTAssertEqual(GradeMath.trend(value).count, 1)
+        value.assignments[0].hidden = nil
+        XCTAssertEqual(try XCTUnwrap(GradeMath.calculate(value)), 60 / 70 * 100.0, accuracy: 0.0001)
+    }
+
     func testExcludedAndUngradedScoresDoNotCountButZeroDoes() throws {
         var value = course()
         value.assignments[0].earned = nil

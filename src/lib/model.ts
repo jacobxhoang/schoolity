@@ -7,6 +7,7 @@ export interface Task {
   due: string;
   excluded?: boolean;
   hypothetical?: boolean;
+  hidden?: boolean;
   emptyPossible?: boolean;
 }
 export interface Category {
@@ -73,6 +74,7 @@ type Points = { earned: number; possible: number };
 function isGraded(task: Task): task is Task & { earned: number } {
   return (
     !task.excluded &&
+    !task.hidden &&
     !task.emptyPossible &&
     task.earned !== null &&
     Number.isFinite(task.earned) &&
@@ -144,7 +146,9 @@ export function percentage(score: number | null): string {
 }
 export function trend(course: Course): number[] {
   const ordered = course.assignments
-    .filter((a) => a.earned !== null && !a.excluded && !a.emptyPossible)
+    .filter(
+      (a) => a.earned !== null && !a.excluded && !a.hidden && !a.emptyPossible,
+    )
     .toSorted((a, b) => {
       const first = Date.parse(a.due),
         second = Date.parse(b.due);

@@ -249,7 +249,147 @@ final class DistrictPortal: SchoolPortal {
             }
             return value
         }
+        if resource == "grades" {
+            var book = try JSONDecoder().decode(Gradebook.self, from: normalized)
+            let hidden = Self.hiddenAssignments(in: payload)
+            if hidden.count == book.courses.count {
+                for index in book.courses.indices {
+                    let positions = Set(hidden[index])
+                    guard !positions.isEmpty else { continue }
+                    for task in book.courses[index].assignments.indices
+                    where positions.contains(task) {
+                        book.courses[index].assignments[task].hidden = true
+                    }
+                }
+            }
+            let totals = Self.categoryTotals(in: payload)
+            if !totals.isEmpty {
+                for courseIndex in book.courses.indices {
+                    for categoryIndex in book.courses[courseIndex].categories.indices {
+                        let name = book.courses[courseIndex].categories[categoryIndex].name.lowercased()
+                        guard let total = totals[name] else { continue }
+                        book.courses[courseIndex].categories[categoryIndex].points = total.points
+                        book.courses[courseIndex].categories[categoryIndex].possible = total.possible
+                    }
+                    Self.appendHiddenAssignments(to: &book.courses[courseIndex])
+                }
+            }
+            guard let value = book as? T else {
+                throw PortalFailure.message("Schoolity couldn’t read the district’s gradebook.")
+            }
+            return value
+        }
         return try JSONDecoder().decode(T.self, from: normalized)
+    }
+
+    /// Points the district's summary counts but its assignment list omits become
+    /// one "Hidden Assignment X / 0" row per category, so the category totals
+    /// add up and the hidden work is visible instead of silently missing.
+    nonisolated static func appendHiddenAssignments(to course: inout Course) {
+        var sums: [String: (earned: Double, possible: Double)] = [:]
+        for task in course.assignments
+        where task.excluded != true && task.possible.isFinite && task.possible >= 0 {
+            let current = sums[task.category] ?? (0, 0)
+            let earned = task.earned?.isFinite == true ? (task.earned ?? 0) : 0
+            sums[task.category] = (current.earned + earned, current.possible + task.possible)
+        }
+        for category in course.categories {
+            guard let points = category.points, let possible = category.possible else { continue }
+            let current = sums[category.name] ?? (0, 0)
+            let earnedGap = points - current.earned
+            let possibleGap = possible - current.possible
+            guard earnedGap > 0.0001 || possibleGap > 0.0001 else { continue }
+            // The district hides this work, so it heads the list where the
+            // student notices it before the published assignments.
+            course.assignments.insert(Assignment(
+                id: "hidden-\(course.id)-\(category.name)",
+                title: "Hidden Assignment",
+                category: category.name,
+                earned: max(0, earnedGap),
+                possible: max(0, possibleGap),
+                due: "",
+                hidden: true
+            ), at: 0)
+        }
+    }
+
+    /// The district's own totals for each category, from its gradebook
+    /// calculation summary. A hidden assignment is not in the mobile
+    /// assignment list, so these totals are the only way its points match.
+    nonisolated static func categoryTotals(in payload: Any) -> [String: (points: Double, possible: Double)] {
+        let object = payload as? [String: Any] ?? [:]
+        let gradebook = object["traditionalGradebook"] as? [String: Any] ?? object
+        var totals: [String: (points: Double, possible: Double)] = [:]
+        for course in rows(in: gradebook["courses"]) {
+            guard let mark = rows(in: course["marks"]).first else { continue }
+            for summary in rows(in: mark["gradeCalculationSummary"]) {
+                let name = (summary["type"] as? String ?? "")
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !name.isEmpty, name.uppercased() != "TOTAL" else { continue }
+                guard let points = total(in: summary, keys: ["points", "pointsEarned", "earned", "score"]),
+                      let possible = total(in: summary, keys: ["pointsPossible", "possiblePoints", "possible"])
+                else { continue }
+                totals[name.lowercased()] = (points, possible)
+            }
+        }
+        return totals
+    }
+
+    /// A district total: a number or a string with a period before its decimals.
+    nonisolated static func total(in row: [String: Any], keys: [String]) -> Double? {
+        for key in keys {
+            switch row[key] {
+            case let number as NSNumber:
+                return number.doubleValue
+            case let text as String:
+                let cleaned = text.replacingOccurrences(of: ",", with: ".")
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                if let value = Double(cleaned) { return value }
+            default:
+                continue
+            }
+        }
+        return nil
+    }
+
+    /// The hidden assignments of each course, in the district's course and
+    /// assignment order. The parser keeps a course's scores but not the
+    /// district's visibility markers, so read them from its payload.
+    nonisolated static func hiddenAssignments(in payload: Any) -> [[Int]] {
+        let object = payload as? [String: Any] ?? [:]
+        let gradebook = object["traditionalGradebook"] as? [String: Any] ?? object
+        return rows(in: gradebook["courses"]).map { course in
+            let marks = rows(in: course["marks"])
+            let assignments = marks.first.map { rows(in: $0["assignments"]) } ?? []
+            return assignments.enumerated().compactMap { index, assignment in
+                isHidden(assignment) ? index : nil
+            }
+        }
+    }
+
+    /// A district assignment is hidden when a visibility field says so or its
+    /// note marks it hidden.
+    nonisolated static func isHidden(_ assignment: [String: Any]) -> Bool {
+        if let notes = assignment["notes"] as? String,
+           notes.range(of: "hidden", options: .caseInsensitive) != nil { return true }
+        for key in ["hidden", "isHidden", "hideScore", "hideFromStudent", "hiddenFromStudent"] {
+            switch assignment[key] {
+            case let flag as Bool where flag: return true
+            case let text as String where text.lowercased() == "true": return true
+            case let number as NSNumber where number.boolValue: return true
+            default: continue
+            }
+        }
+        return false
+    }
+
+    /// One row or an array of rows, whichever the district sends.
+    nonisolated static func rows(in value: Any?) -> [[String: Any]] {
+        switch value {
+        case let rows as [[String: Any]]: return rows
+        case let row as [String: Any]: return [row]
+        default: return []
+        }
     }
 
     /// The links of each district message, kept with the message's id and
