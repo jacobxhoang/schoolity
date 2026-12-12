@@ -11,6 +11,7 @@ on:
   pull_request:
     paths:
       - "ios/**"
+      - "!ios/**/*.md"
       - ".github/workflows/ios.yml"
   workflow_dispatch:
     inputs:
@@ -21,6 +22,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: ios-tests-${{ github.workflow }}-${{ github.ref }}
@@ -28,8 +30,14 @@ concurrency:
 
 jobs:
   test:
-    name: Run iPhone tests
-    runs-on: macos-15
+    name: Run iPhone tests (${{ matrix.suite }})
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [Unit, Light-Grades, Light-Other, Dark]
+    runs-on: macos-26
+    env:
+      CI_TEST_COVERAGE: ${{ inputs.keep_test_evidence && 'YES' || 'NO' }}
     timeout-minutes: 45
     defaults:
       run:
@@ -39,8 +47,38 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-      - name: Prepare Xcode project
-        run: bash CI/prepare-xcode.sh
+      - name: Select Xcode
+        run: bash CI/select-xcode.sh
+      - name: Identify the simulator toolchain
+        id: toolchain
+        env:
+          INPUT_HASH: ${{ hashFiles('ios/Schoolity/**', 'ios/SchoolityTests/**', 'ios/SchoolityUITests/**', 'ios/CI/**', 'ios/project.yml') }}
+        run: |
+          set -euo pipefail
+          fingerprint=$(printf '%s\n' "$ImageOS" "$ImageVersion" "$DEVELOPER_DIR" | shasum -a 256 | cut -d' ' -f1)
+          echo "cache_key=simulator-tests-v2-${RUNNER_ARCH}-${fingerprint}-${CI_TEST_COVERAGE}-${INPUT_HASH}" >> "$GITHUB_OUTPUT"
+      - name: Cache compiled simulator tests
+        if: matrix.suite == 'Unit'
+        id: products
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ${{ runner.temp }}/simulator-tests.tar.gz
+          key: ${{ steps.toolchain.outputs.cache_key }}
+      - name: Compile simulator tests
+        if: matrix.suite == 'Unit' && steps.products.outputs.cache-hit != 'true'
+        run: |
+          bash CI/prepare-xcode.sh
+          bash CI/build-simulator-tests.sh
+      - name: Share compiled tests with UI runners
+        if: matrix.suite == 'Unit'
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: simulator-tests
+          path: ${{ runner.temp }}/simulator-tests.tar.gz
+          compression-level: 0
+          overwrite: true
+          retention-days: 1
+          if-no-files-found: error
       - name: Select an iPhone for the installed simulator SDK
         run: |
           set -euo pipefail
@@ -72,26 +110,62 @@ jobs:
           with open(os.environ["GITHUB_ENV"], "a") as env:
               env.write(f"SIMULATOR_ID={udid}\n")
           PY
-      - name: Build test targets while the simulator starts
+      - name: Start the simulator
+        run: xcrun simctl boot "$SIMULATOR_ID" || xcrun simctl list devices booted | grep -F "$SIMULATOR_ID"
+      - name: Restore compiled tests directly on UI runners
+        if: matrix.suite != 'Unit'
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ${{ runner.temp }}/simulator-tests.tar.gz
+          key: ${{ steps.toolchain.outputs.cache_key }}
+      - name: Prepare simulator and tests in parallel
         timeout-minutes: 12
+        env:
+          GH_TOKEN: ${{ github.token }}
+          KEEP_EVIDENCE: ${{ inputs.keep_test_evidence }}
+          SUITE: ${{ matrix.suite }}
         run: |
           set -euo pipefail
-          python3 -u CI/boot-simulator.py "$SIMULATOR_ID" > build/simulator.log 2>&1 &
+          (
+            python3 -u CI/boot-simulator.py "$SIMULATOR_ID"
+            [[ "$SUITE" != Unit ]] || exit 0
+            if [[ "$KEEP_EVIDENCE" == true ]]; then
+              xcrun simctl status_bar "$SIMULATOR_ID" override --time '9:41' --dataNetwork wifi --wifiMode active --wifiBars 3 --batteryState charged --batteryLevel 100
+            fi
+            if [[ "$SUITE" == Dark ]]; then
+              xcrun simctl ui "$SIMULATOR_ID" appearance dark
+              xcrun simctl ui "$SIMULATOR_ID" content_size accessibility-extra-extra-extra-large
+            fi
+          ) > build/simulator.log 2>&1 &
           boot_pid=$!
           trap 'kill "$boot_pid" 2>/dev/null || true' EXIT
-
-          xcodebuild build-for-testing -project Schoolity.xcodeproj -scheme Schoolity \
-            -destination 'generic/platform=iOS Simulator' -derivedDataPath DerivedData \
-            ARCHS="$(uname -m)" CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual \
-            | tee build/build-for-testing.log
-
-          if ! wait "$boot_pid"; then
-            cat build/simulator.log
-            exit 1
+          if [[ -f "$RUNNER_TEMP/simulator-tests.tar.gz" && ! -d DerivedData/Build/Products ]]; then
+            mkdir -p DerivedData/Build/Products
+            tar -C DerivedData/Build/Products -xzf "$RUNNER_TEMP/simulator-tests.tar.gz"
+          elif [[ "$SUITE" != Unit ]]; then
+            # The Unit runner uploads this archive from the same run and commit.
+            deadline=$((SECONDS + 90))
+            while true; do
+              if gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" \
+                --name simulator-tests --dir "$RUNNER_TEMP/shared-tests"; then
+                mkdir -p DerivedData/Build/Products
+                tar -C DerivedData/Build/Products -xzf "$RUNNER_TEMP/shared-tests/simulator-tests.tar.gz"
+                break
+              fi
+              if (( SECONDS >= deadline )); then
+                bash CI/prepare-xcode.sh
+                bash CI/build-simulator-tests.sh
+                break
+              fi
+              sleep 5
+            done
           fi
+          if ! wait "$boot_pid"; then cat build/simulator.log; exit 1; fi
           trap - EXIT
           cat build/simulator.log
-
+      - name: Locate compiled test plan
+        run: |
+          set -euo pipefail
           shopt -s nullglob
           runs=(DerivedData/Build/Products/*.xctestrun)
           if [[ ${#runs[@]} -ne 1 ]]; then
@@ -99,20 +173,45 @@ jobs:
             exit 1
           fi
           echo "XCTESTRUN=${runs[0]}" >> "$GITHUB_ENV"
-          xcrun simctl status_bar "$SIMULATOR_ID" override --time '9:41' --dataNetwork wifi --wifiMode active --wifiBars 3 --batteryState charged --batteryLevel 100
-          xcrun simctl ui "$SIMULATOR_ID" appearance light
-          xcrun simctl ui "$SIMULATOR_ID" content_size large
       - name: Run calculator, session and decoding tests
+        if: matrix.suite == 'Unit'
         run: bash CI/run-simulator-tests.sh Unit unit-tests -only-testing:SchoolityTests
       - name: Run native interaction and screenshot tests
-        run: bash CI/run-simulator-tests.sh Light ui-light -only-testing:SchoolityUITests
-      - name: Check Dark Mode and large text
+        if: startsWith(matrix.suite, 'Light-')
+        env:
+          SUITE: ${{ matrix.suite }}
+          KEEP_EVIDENCE: ${{ inputs.keep_test_evidence }}
         run: |
           set -euo pipefail
-          xcrun simctl ui "$SIMULATOR_ID" appearance dark
-          xcrun simctl ui "$SIMULATOR_ID" content_size accessibility-extra-extra-extra-large
+          grades=(
+            testGradebookWhatIfAndCollapsedInbox
+            testCourseBreakdownAndExpandableAssignments
+            testCustomizationSettingsAndSavingGradeColors
+            testStudentIDShowsBarcodeAndDistrictNumber
+          )
+          # The complementary shard automatically picks up new UI tests.
+          if [[ "$SUITE" == Light-Grades ]]; then
+            filters=()
+            flag=-only-testing
+          else
+            filters=(-only-testing:SchoolityUITests
+              -skip-testing:SchoolityUITests/SchoolityUITests/testAccessibilityGradebookAndCourse
+              -skip-testing:SchoolityUITests/SchoolityUITests/testSavedSignInCanUnlock)
+            if [[ "$KEEP_EVIDENCE" != true ]]; then
+              filters+=(-skip-testing:SchoolityUITests/SchoolityUITests/testScheduleAndRecordsScreenshots)
+            fi
+            flag=-skip-testing
+          fi
+          for test in "${grades[@]}"; do
+            filters+=("$flag:SchoolityUITests/SchoolityUITests/$test")
+          done
+          bash CI/run-simulator-tests.sh "$SUITE" ui-light "${filters[@]}"
+      - name: Check Dark Mode and large text
+        if: matrix.suite == 'Dark'
+        run: |
+          set -euo pipefail
           bash CI/run-simulator-tests.sh Dark ui-dark \
-            -only-testing:SchoolityUITests/SchoolityUITests/testLoginHasNoAnonymousEntry \
+            -only-testing:SchoolityUITests/SchoolityUITests/testLoginFieldsRemainUsableWithKeyboard \
             -only-testing:SchoolityUITests/SchoolityUITests/testAccessibilityGradebookAndCourse \
             -only-testing:SchoolityUITests/SchoolityUITests/testScheduleAndRecordsScreenshots \
             -only-testing:SchoolityUITests/SchoolityUITests/testSavedSignInCanUnlock \
@@ -155,16 +254,17 @@ jobs:
             echo "::error title=Failing iOS tests::$FAILED $DETAILS"
           fi
       - name: Export course and settings previews
+        if: success() && matrix.suite != 'Unit'
         continue-on-error: true
         run: |
           mkdir -p build/previews
-          xcrun xcresulttool export attachments --path TestResults/Light.xcresult --output-path build/previews/Light
-          xcrun xcresulttool export attachments --path TestResults/Dark.xcresult --output-path build/previews/Dark
+          xcrun xcresulttool export attachments --path "TestResults/${{ matrix.suite }}.xcresult" --output-path "build/previews/${{ matrix.suite }}"
       - name: Upload interface previews
+        if: success() && matrix.suite != 'Unit'
         continue-on-error: true
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
-          name: Schoolity-interface-previews
+          name: Schoolity-interface-previews-${{ matrix.suite }}
           path: ios/build/previews/
           retention-days: 1
       - name: Export test screenshots
@@ -180,7 +280,7 @@ jobs:
         if: failure() || inputs.keep_test_evidence == true
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
-          name: Schoolity-iOS-tests-${{ github.run_number }}
+          name: Schoolity-iOS-tests-${{ github.run_number }}-${{ matrix.suite }}
           path: |
             ios/TestResults/
             ios/build/screenshots/
