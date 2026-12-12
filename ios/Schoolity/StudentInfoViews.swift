@@ -4,8 +4,11 @@ struct StudentInfoView: View {
     @Environment(AppStore.self) private var store
 
     var body: some View {
-        List {
-            Section {
+        // A `ScrollView`, as on course history: opening a disclosure never
+        // re-measures a list row, so the header that was tapped stays put
+        // instead of being lifted and dropped back by the list's cell layout.
+        ScrollView {
+            VStack(spacing: 0) {
                 NavigationLink(value: RecordRoute.studentID) {
                     HStack(spacing: 12) {
                         IconTile(symbol: "barcode", size: 40, background: .field)
@@ -18,14 +21,20 @@ struct StudentInfoView: View {
                                 .foregroundStyle(SchoolityPalette.muted)
                         }
                         Spacer(minLength: 8)
+                        Image(systemName: "chevron.right")
+                            .font(SchoolityText.caption.weight(.semibold))
+                            .foregroundStyle(SchoolityPalette.faint)
+                            .accessibilityHidden(true)
                     }
                     .frame(minHeight: 48)
+                    .contentShape(Rectangle())
                 }
-            }
+                .buttonStyle(.plain)
+                .schoolityCard(padding: 14)
+                .padding(.bottom, 14)
 
-            if let page = store.studentInfo {
-                if let notice = page.notice, !notice.isEmpty {
-                    Section {
+                if let page = store.studentInfo {
+                    if let notice = page.notice, !notice.isEmpty {
                         Label {
                             Text(notice)
                         } icon: {
@@ -33,43 +42,49 @@ struct StudentInfoView: View {
                         }
                         .font(SchoolityText.meta)
                         .foregroundStyle(SchoolityPalette.muted)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.horizontal, 4)
+                        .padding(.bottom, 14)
                     }
-                }
 
-                if page.sections.isEmpty {
-                    Section {
+                    if page.sections.isEmpty {
                         SchoolityEmptyState(
                             title: "No student information",
                             description: "Your district did not return any readable sections.",
                             symbol: "person.text.rectangle"
                         )
+                        .padding(.bottom, 12)
                     }
-                }
 
-                ForEach(page.sections, id: \.title) { section in
-                    Section {
-                        SectionContent(section: section)
-                    } header: {
-                        Text(section.title)
+                    ForEach(page.sections, id: \.title) { section in
+                        VStack(alignment: .leading, spacing: 8) {
+                            SectionHeading(title: section.title)
+                                .padding(.horizontal, 16)
+                            SectionContent(section: section)
+                                .schoolityCard(padding: 16)
+                        }
+                        .padding(.bottom, 16)
                     }
-                }
-            } else if store.loadingRecords.contains(.student) {
-                Section {
+                } else if store.loadingRecords.contains(.student) {
                     ForEach(0..<2, id: \.self) { _ in
                         StudentInfoSkeleton()
+                            .schoolityCard(padding: 18)
+                            .padding(.bottom, 10)
                     }
-                }
-            } else if store.recordErrors[.student] == nil {
-                Section {
+                } else if store.recordErrors[.student] == nil {
                     SchoolityEmptyState(
                         title: "No student information",
                         description: "Refresh to load district student information.",
                         symbol: "person.text.rectangle"
                     )
+                    .padding(.bottom, 12)
                 }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 20)
+            .padding(.top, 8)
         }
-        .schoolityList()
+        .background { SchoolityBackdrop() }
         // A failed refresh keeps the last record on screen, so the failure is
         // pinned above the list instead of below rows nobody scrolls to.
         .safeAreaInset(edge: .top, spacing: 0) {
