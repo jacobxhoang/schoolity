@@ -12,7 +12,7 @@
     official?: number | null;
     scenario?: boolean;
   } = $props();
-  const estimate = $derived(calculate(course));
+  const estimate = $derived(calculate(course, starting));
   const baseline = $derived(calculate(starting));
   const change = $derived(
     estimate !== null && baseline !== null ? estimate - baseline : null,

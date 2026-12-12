@@ -25,11 +25,16 @@ struct GradeFigure: View {
 struct GradeHistoryView: View, Equatable {
     @Environment(CustomizationStore.self) private var customization
     let course: Course
+    /// The district's course the scenario started from: the estimate moves its
+    /// totals only by the points the student changes.
+    let baseline: Course
 
-    static func == (lhs: Self, rhs: Self) -> Bool { lhs.course == rhs.course }
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.course == rhs.course && lhs.baseline == rhs.baseline
+    }
 
     var body: some View {
-        let points = GradeMath.trend(course)
+        let points = GradeMath.trend(course, baseline: baseline)
         VStack(alignment: .leading, spacing: 10) {
             Text("Grade history")
                 .font(SchoolityText.cardTitle)

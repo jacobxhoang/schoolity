@@ -12,7 +12,7 @@ import {
 import { rememberedLoginKey } from "$lib/server/remembered-login";
 import { gradeCacheIdentity } from "$lib/server/grade-cache-identity";
 import { readRecords } from "$lib/records";
-import { withHiddenAssignments } from "$lib/server/hidden";
+import { withDistrictGradebook } from "$lib/district-gradebook";
 import type { GradeData } from "$lib/model";
 export const POST: RequestHandler = async ({
   request,
@@ -104,7 +104,7 @@ export const POST: RequestHandler = async ({
     const payload = !normalized
       ? data
       : resource === "grades"
-        ? withHiddenAssignments(nativeData(data, resource) as GradeData, data)
+        ? withDistrictGradebook(nativeData(data, resource) as GradeData, data)
         : resource === "schedule-terms"
           ? schedule(data)
           : ["student", "history", "attendance"].includes(resource)

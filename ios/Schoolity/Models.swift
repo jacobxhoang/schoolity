@@ -114,31 +114,53 @@ enum SchoolResource: String, CaseIterable {
 }
 
 enum GradeMath {
-    static func calculate(_ course: Course) -> Double? {
-        let active = course.assignments.filter {
+    /// The assignments that count in an estimate: graded, not excluded and not
+    /// hidden, because a hidden score is not published yet.
+    private static func graded(_ course: Course) -> [Assignment] {
+        course.assignments.filter {
             $0.excluded != true && $0.hidden != true && $0.earned?.isFinite == true
                 && $0.possible.isFinite && $0.possible >= 0
         }
-        guard !active.isEmpty else { return nil }
+    }
+
+    /// Each category's counted points, summed from the assignments.
+    private static func sums(_ assignments: [Assignment]) -> [String: (earned: Double, possible: Double)] {
+        var totals: [String: (earned: Double, possible: Double)] = [:]
+        for task in assignments {
+            let current = totals[task.category] ?? (0, 0)
+            totals[task.category] = (current.earned + (task.earned ?? 0), current.possible + task.possible)
+        }
+        return totals
+    }
+
+    static func calculate(_ course: Course, baseline: Course? = nil) -> Double? {
+        let active = graded(course)
         if !course.categories.contains(where: { $0.weight > 0 }) {
             let possible = active.reduce(0) { $0 + $1.possible }
             return possible > 0 ? active.reduce(0) { $0 + ($1.earned ?? 0) } / possible * 100 : nil
         }
+        // A district total already counts its baseline, so a scenario moves it
+        // by the points the student changes, category by category.
+        let start = sums(graded(baseline ?? course))
+        let after = sums(active)
         var result = 0.0
         var weight = 0.0
         for category in course.categories where category.weight > 0 && category.weight.isFinite {
-            // A district category total includes extra credit the assignment
-            // list may not, so it takes precedence and the estimate matches
-            // the percentages the breakdown shows.
-            if let points = category.points, let possible = category.possible, possible > 0 {
-                result += points / possible * category.weight
-                weight += category.weight
-                continue
+            let before = start[category.name] ?? (0, 0)
+            let current = after[category.name] ?? (0, 0)
+            let points: (earned: Double, possible: Double)
+            if let district = category.points, let possible = category.possible,
+               possible.isFinite, possible > 0 {
+                // A district total counts work this list cannot see, such as
+                // hidden or dropped assignments, so it is the base the
+                // scenario moves from.
+                points = (earned: district + current.earned - before.earned,
+                          possible: possible + current.possible - before.possible)
+            } else {
+                points = (earned: current.earned, possible: current.possible)
             }
-            let tasks = active.filter { $0.category == category.name }
-            let possible = tasks.reduce(0) { $0 + $1.possible }
-            if possible > 0 {
-                result += tasks.reduce(0) { $0 + ($1.earned ?? 0) } / possible * category.weight
+            if points.possible > 0 {
+                result += points.earned / points.possible * category.weight
                 weight += category.weight
             }
         }
@@ -152,7 +174,7 @@ enum GradeMath {
         let score: Double
     }
 
-    static func trend(_ course: Course) -> [Point] {
+    static func trend(_ course: Course, baseline: Course? = nil) -> [Point] {
         // Keep formatters local to this calculation, but reuse them across rows.
         // Creating Foundation formatters per assignment stalls course navigation.
         let iso = ISO8601DateFormatter()
@@ -171,6 +193,7 @@ enum GradeMath {
             return left.date < right.date
         }
         let weighted = course.categories.contains { $0.weight > 0 }
+        let start = sums(graded(baseline ?? course))
         var totals: [String: (earned: Double, possible: Double)] = [:]
         var earned = 0.0
         var possible = 0.0
@@ -188,8 +211,18 @@ enum GradeMath {
             var result = 0.0
             var weight = 0.0
             for category in course.categories where category.weight > 0 && category.weight.isFinite {
-                if let total = totals[category.name], total.possible > 0 {
-                    result += total.earned / total.possible * category.weight
+                let before = start[category.name] ?? (0, 0)
+                let current = totals[category.name] ?? (0, 0)
+                let points: (earned: Double, possible: Double)
+                if let district = category.points, let total = category.possible,
+                   total.isFinite, total > 0 {
+                    points = (earned: district + current.earned - before.earned,
+                              possible: total + current.possible - before.possible)
+                } else {
+                    points = (earned: current.earned, possible: current.possible)
+                }
+                if points.possible > 0 {
+                    result += points.earned / points.possible * category.weight
                     weight += category.weight
                 }
             }

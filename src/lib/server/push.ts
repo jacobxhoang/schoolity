@@ -16,6 +16,7 @@ import {
   type Session,
 } from "./portal.ts";
 import { grades } from "../portal-data.ts";
+import { withDistrictGradebook } from "../district-gradebook.ts";
 import type { GradeData } from "../model";
 
 const TTL = 30 * 86400,
@@ -67,7 +68,8 @@ const district: District = {
     }
   },
   async grades(session) {
-    return grades(await read(session, "grades", undefined));
+    const raw = await read(session, "grades", undefined);
+    return withDistrictGradebook(grades(raw), raw);
   },
 };
 

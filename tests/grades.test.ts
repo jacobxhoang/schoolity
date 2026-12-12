@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { calculate, trend, type Course } from "../src/lib/model.ts";
 import { grades } from "../src/lib/portal-data.ts";
-import { withHiddenAssignments } from "../src/lib/server/hidden.ts";
+import { withDistrictGradebook } from "../src/lib/district-gradebook.ts";
 const course: Course = {
   id: "test",
   name: "Test",
@@ -147,7 +147,7 @@ test("hidden assignments are detected but kept out of the estimate", () => {
       },
     ],
   };
-  const book = withHiddenAssignments(grades(payload), payload);
+  const book = withDistrictGradebook(grades(payload), payload);
   const tasks = book.courses[0].assignments;
   assert.equal(tasks[0].hidden, undefined);
   assert.equal(tasks[1].hidden, true);
@@ -156,6 +156,91 @@ test("hidden assignments are detected but kept out of the estimate", () => {
 });
 test("missing reporting period cannot masquerade as a valid gradebook", () =>
   assert.throws(() => grades({}), /reporting period/));
+
+const districtPayload = {
+  reportingPeriod: { index: 0 },
+  reportingPeriods: [{ index: 0, gradePeriod: "Fall" }],
+  courses: [
+    {
+      courseID: 1,
+      marks: [
+        {
+          calculatedScoreRaw: 79,
+          gradeCalculationSummary: [
+            {
+              type: "Tests",
+              weight: "70",
+              points: "70.00",
+              pointsPossible: "70.00",
+            },
+            {
+              type: "Practice",
+              weight: "30",
+              points: "30.00",
+              pointsPossible: "100.00",
+            },
+          ],
+          assignments: [
+            {
+              gradebookID: 1,
+              measure: "Unit 1",
+              type: "Tests",
+              point: "60.00",
+              pointPossible: "70.00",
+            },
+            {
+              gradebookID: 2,
+              measure: "Warm-up",
+              type: "Practice",
+              point: "30.00",
+              pointPossible: "100.00",
+            },
+          ],
+        },
+      ],
+    },
+  ],
+};
+const districtCourse = () => {
+  const book = withDistrictGradebook(grades(districtPayload), districtPayload);
+  return book.courses[0];
+};
+test("district category totals set the estimate and name the work they hide", () => {
+  const value = districtCourse();
+  assert.deepEqual(
+    value.categories.map((category) => [category.points, category.possible]),
+    [
+      [70, 70],
+      [30, 100],
+    ],
+  );
+  const tasks = value.assignments;
+  assert.equal(tasks.length, 3);
+  assert.equal(tasks[0].id, "hidden-1-Tests");
+  assert.equal(tasks[0].title, "Hidden Assignment");
+  assert.equal(tasks[0].category, "Tests");
+  assert.equal(tasks[0].earned, 10);
+  assert.equal(tasks[0].hidden, true);
+  assert.equal(tasks[1].title, "Unit 1");
+  assert.equal(tasks[2].title, "Warm-up");
+  assert.ok(Math.abs(calculate(value)! - 79) < 1e-9);
+  assert.deepEqual(
+    trend(value).map((point) => Math.round(point * 1e6) / 1e6),
+    [100, 79],
+  );
+});
+test("a hypothetical score moves the estimate from the district's totals", () => {
+  const value = districtCourse();
+  const edited = {
+    ...value,
+    assignments: value.assignments.map((task) =>
+      task.title === "Unit 1" ? { ...task, earned: 35 } : task,
+    ),
+  };
+  // Tests: 70 + (35 - 60) = 45 over 70, so the estimate falls from 79 to 54.
+  assert.ok(Math.abs(calculate(edited, value)! - 54) < 1e-9);
+  assert.ok(Math.abs(calculate(value)! - 79) < 1e-9);
+});
 
 test("grade history matches each prefix in both grading modes", () => {
   const examples = [

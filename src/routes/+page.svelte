@@ -58,6 +58,7 @@
     events,
     schedule as readSchedule,
   } from "$lib/portal-data";
+  import { withDistrictGradebook } from "$lib/district-gradebook";
   import "./tokens.css";
   import "./app.css";
   import "./login.css";
@@ -179,7 +180,7 @@
     startingCourse ? calculate(startingCourse) : null,
   );
   const currentEstimate = $derived(
-    activeCourse ? calculate(activeCourse) : null,
+    activeCourse ? calculate(activeCourse, startingCourse) : null,
   );
   const categoryOptions = $derived(
     activeCourse
@@ -445,7 +446,7 @@
         ...(term === undefined ? {} : { term }),
       });
       if (version !== generation || !authenticated) return;
-      data = grades(g.data);
+      data = withDistrictGradebook(grades(g.data), g.data);
       if (typeof g.cacheIdentity === "string") cacheIdentity = g.cacheIdentity;
       lastRefresh = Date.now();
       try {
@@ -1293,16 +1294,19 @@
               <details class="estimate-details">
                 <summary>About estimates</summary>
                 <p>
-                  Schoolity calculates this estimate from the graded assignments
-                  in this course, weighted by the district's categories when it
-                  provides them. The school grade is reported by the district
+                  Schoolity estimates this course from the district's own
+                  category totals when it sends them, and otherwise from the
+                  graded assignments, weighted by the district's categories.
+                  Work the district counts but does not list appears as a Hidden
+                  Assignment at the top, and a hypothetical score moves only
+                  this estimate. The school grade is reported by the district
                   and never changes here.
                 </p>
               </details>
             </div>
             <div class="large-trend">
               <Trend
-                values={trend(activeCourse)}
+                values={trend(activeCourse, startingCourse)}
                 dates={activeCourse.assignments
                   .filter(
                     (a) =>
@@ -1377,7 +1381,7 @@
                   {@const possibleHint = `${a.id}-possible-hint`}<tr
                     class:hypothetical-row={a.hypothetical}
                     ><td data-label="Assignment"
-                      >{#if hypothetical}<input
+                      >{#if hypothetical && !a.hidden}<input
                           aria-label={`Assignment title for ${a.title}`}
                           class="title-input"
                           value={a.title}
@@ -1395,7 +1399,7 @@
                           >Excluded from calculation</small
                         >{/if}</td
                     ><td data-label="Category"
-                      >{#if hypothetical}<SelectMenu
+                      >{#if hypothetical && !a.hidden}<SelectMenu
                           label={`Category for ${a.title}`}
                           value={a.category}
                           options={categoryOptions.map((category) => ({
@@ -1408,8 +1412,8 @@
                         >{/if}</td
                     ><td data-label="Due">{dateLabel(a.due)}</td><td
                       data-label="Score"
-                      class:editing-score={hypothetical}
-                      >{#if hypothetical}<div class="score-inputs">
+                      class:editing-score={hypothetical && !a.hidden}
+                      >{#if hypothetical && !a.hidden}<div class="score-inputs">
                           <input
                             aria-label={`Points earned for ${a.title}`}
                             aria-invalid={invalidEarned}
@@ -1454,9 +1458,11 @@
                             class="score-hint"
                             id={possibleHint}>Possible: enter a number.</small
                           >{/if}{:else}{a.earned === null ? "—" : a.earned}
-                        <span class="muted">/ {a.possible}</span>{/if}</td
+                        <span class="muted">/ {a.hidden ? 0 : a.possible}</span
+                        >{/if}</td
                     ><td data-label="Grade"
-                      >{#if a.earned === null || a.emptyPossible}<span
+                      >{#if a.hidden}<span class="pending">Hidden</span
+                        >{:else if a.earned === null || a.emptyPossible}<span
                           class="pending">Not graded</span
                         >{:else if a.possible > 0}<span class="grade-label"
                           >{percentage((a.earned / a.possible) * 100)}</span
@@ -1506,9 +1512,9 @@
                     >
                   </h2>
                   <p class="section-note">
-                    Grades here are Schoolity estimates, calculated from each
-                    course's assignments. Open a course for the district's grade
-                    and how the estimate is worked out.
+                    Grades here are Schoolity estimates from the district's own
+                    category totals when it sends them. Open a course for the
+                    district's grade and how the estimate is worked out.
                   </p>
                 </div>
               </div>

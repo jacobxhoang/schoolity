@@ -293,15 +293,14 @@ final class DistrictPortal: SchoolPortal {
             let earned = task.earned?.isFinite == true ? (task.earned ?? 0) : 0
             sums[task.category] = (current.earned + earned, current.possible + task.possible)
         }
+        var hidden: [Assignment] = []
         for category in course.categories {
             guard let points = category.points, let possible = category.possible else { continue }
             let current = sums[category.name] ?? (0, 0)
             let earnedGap = points - current.earned
             let possibleGap = possible - current.possible
             guard earnedGap > 0.0001 || possibleGap > 0.0001 else { continue }
-            // The district hides this work, so it heads the list where the
-            // student notices it before the published assignments.
-            course.assignments.insert(Assignment(
+            hidden.append(Assignment(
                 id: "hidden-\(course.id)-\(category.name)",
                 title: "Hidden Assignment",
                 category: category.name,
@@ -309,8 +308,12 @@ final class DistrictPortal: SchoolPortal {
                 possible: max(0, possibleGap),
                 due: "",
                 hidden: true
-            ), at: 0)
+            ))
         }
+        // The district hides this work, so it heads the list in the district's
+        // category order, where the student notices it before the published
+        // assignments.
+        course.assignments.insert(contentsOf: hidden, at: 0)
     }
 
     /// The district's own totals for each category, from its gradebook

@@ -13,6 +13,10 @@ export interface Task {
 export interface Category {
   name: string;
   weight: number;
+  /// The district's own points for this category, from its gradebook
+  /// calculation summary; the app otherwise counts the assignments in it.
+  points?: number;
+  possible?: number;
 }
 export interface Course {
   id: string;
@@ -83,10 +87,39 @@ function isGraded(task: Task): task is Task & { earned: number } {
   );
 }
 
-function gradeAccumulator(categories: Category[]) {
+/// The district's own points for a category, when its gradebook calculation
+/// summary sends a usable percentage. Extra credit can push a district's
+/// points past its points possible, and that stands.
+function districtPoints(category: Category): Points | null {
+  const { points, possible } = category;
+  if (points === undefined || possible === undefined) return null;
+  if (!Number.isFinite(points) || !Number.isFinite(possible)) return null;
+  return possible > 0 ? { earned: points, possible } : null;
+}
+
+/// Every graded assignment's points, summed per category.
+function categoryPoints(assignments: Task[]): Map<string, Points> {
+  const sums = new Map<string, Points>();
+  for (const task of assignments) {
+    if (!isGraded(task)) continue;
+    const points = sums.get(task.category) ?? { earned: 0, possible: 0 };
+    points.earned += task.earned;
+    points.possible += task.possible;
+    sums.set(task.category, points);
+  }
+  return sums;
+}
+
+function gradeAccumulator(
+  categories: Category[],
+  baseline: Pick<Course, "assignments">,
+) {
   const weighted = categories.some((category) => category.weight > 0);
   const total: Points = { earned: 0, possible: 0 };
   const byCategory = new Map<string, Points>();
+  // A district total already counts its baseline, so a scenario moves it by
+  // the difference the student makes, category by category.
+  const start = categoryPoints(baseline.assignments);
   return {
     add(task: Task) {
       if (!isGraded(task)) return;
@@ -111,8 +144,23 @@ function gradeAccumulator(categories: Category[]) {
       let result = 0;
       let weight = 0;
       for (const category of categories) {
-        const points = byCategory.get(category.name);
-        if (points && points.possible > 0 && category.weight > 0) {
+        if (!(category.weight > 0) || !Number.isFinite(category.weight))
+          continue;
+        const district = districtPoints(category);
+        const before = start.get(category.name) ?? { earned: 0, possible: 0 };
+        const after = byCategory.get(category.name) ?? {
+          earned: 0,
+          possible: 0,
+        };
+        // A district total counts work this list cannot see, such as hidden
+        // or dropped assignments, so it is the base the scenario moves from.
+        const points = district
+          ? {
+              earned: district.earned + after.earned - before.earned,
+              possible: district.possible + after.possible - before.possible,
+            }
+          : after;
+        if (points.possible > 0) {
           result += (points.earned / points.possible) * category.weight;
           weight += category.weight;
         }
@@ -124,8 +172,9 @@ function gradeAccumulator(categories: Category[]) {
 
 export function calculate(
   course: Pick<Course, "assignments" | "categories">,
+  baseline?: Pick<Course, "assignments">,
 ): number | null {
-  const grade = gradeAccumulator(course.categories);
+  const grade = gradeAccumulator(course.categories, baseline ?? course);
   for (const task of course.assignments) grade.add(task);
   return grade.score();
 }
@@ -144,7 +193,10 @@ export function letter(score: number | null): string {
 export function percentage(score: number | null): string {
   return score === null ? "—" : `${score.toFixed(2)}%`;
 }
-export function trend(course: Course): number[] {
+export function trend(
+  course: Course,
+  baseline?: Pick<Course, "assignments">,
+): number[] {
   const ordered = course.assignments
     .filter(
       (a) => a.earned !== null && !a.excluded && !a.hidden && !a.emptyPossible,
@@ -156,7 +208,7 @@ export function trend(course: Course): number[] {
         ? first - second
         : 0;
     });
-  const grade = gradeAccumulator(course.categories);
+  const grade = gradeAccumulator(course.categories, baseline ?? course);
   return ordered.map((task) => {
     grade.add(task);
     return grade.score() ?? 0;

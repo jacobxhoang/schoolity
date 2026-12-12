@@ -40,6 +40,23 @@ final class GradeMathTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(GradeMath.calculate(weighted)), 86, accuracy: 0.0001)
     }
 
+    func testDistrictTotalsSetTheEstimateAndMoveWithAHypotheticalScore() throws {
+        let value = Course(id: "district", name: "District", teacher: "", room: "", period: "", official: 79,
+                           categories: [GradeCategory(name: "Tests", weight: 70, points: 70, possible: 70),
+                                        GradeCategory(name: "Practice", weight: 30, points: 30, possible: 100)],
+                           assignments: [
+                            Assignment(id: "one", title: "Unit 1", category: "Tests", earned: 60, possible: 70, due: "10/9/2026"),
+                            Assignment(id: "two", title: "Warm-up", category: "Practice", earned: 30, possible: 100, due: "10/2/2026"),
+                            Assignment(id: "hidden", title: "Hidden Assignment", category: "Tests", earned: 10, possible: 0, due: "", hidden: true)
+                           ])
+        XCTAssertEqual(try XCTUnwrap(GradeMath.calculate(value)), 79, accuracy: 0.0001)
+        var edited = value
+        edited.assignments[0].earned = 35
+        // Tests: 70 + (35 - 60) = 45 over 70, so the estimate falls to 54.
+        XCTAssertEqual(try XCTUnwrap(GradeMath.calculate(edited, baseline: value)), 54, accuracy: 0.0001)
+        XCTAssertEqual(try XCTUnwrap(GradeMath.trend(edited, baseline: value).last?.score), 54, accuracy: 0.0001)
+    }
+
     func testHiddenAssignmentsAreShownButKeptOutOfTheEstimate() throws {
         var value = course()
         value.assignments[0].hidden = true

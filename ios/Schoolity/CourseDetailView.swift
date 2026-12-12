@@ -48,7 +48,7 @@ struct CourseDetailView: View {
                 Section {
                     VStack(alignment: .leading, spacing: 18) {
                         gradeComparison
-                        GradeHistoryView(course: course).equatable()
+                        GradeHistoryView(course: course, baseline: original).equatable()
                     }
                     .padding(.vertical, 4)
                 }
@@ -134,7 +134,7 @@ struct CourseDetailView: View {
     private var estimateFigure: some View {
         GradeFigure(
             label: changed ? "Hypothetical estimate" : "Schoolity estimate",
-            value: GradeMath.percent(GradeMath.calculate(course))
+            value: GradeMath.percent(GradeMath.calculate(course, baseline: original))
         )
         .accessibilityAddTraits(.updatesFrequently)
     }
