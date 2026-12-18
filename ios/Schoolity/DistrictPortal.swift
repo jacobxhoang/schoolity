@@ -299,15 +299,19 @@ final class DistrictPortal: SchoolPortal {
             let current = sums[category.name] ?? (0, 0)
             let earnedGap = points - current.earned
             let possibleGap = possible - current.possible
-            guard earnedGap > 0.0001 || possibleGap > 0.0001 else { continue }
+            guard abs(earnedGap) > 0.0001 || abs(possibleGap) > 0.0001 else { continue }
+            // Work the district counts less of is listed as not counted, with
+            // negative points, so the list still adds up to its totals.
+            let notCounted = earnedGap < -0.0001 || possibleGap < -0.0001
             hidden.append(Assignment(
                 id: "hidden-\(course.id)-\(category.name)",
-                title: "Hidden Assignment",
+                title: notCounted ? "Not Counted" : "Hidden Assignment",
                 category: category.name,
-                earned: max(0, earnedGap),
-                possible: max(0, possibleGap),
+                earned: notCounted ? earnedGap : max(0, earnedGap),
+                possible: notCounted ? possibleGap : max(0, possibleGap),
                 due: "",
-                hidden: true
+                hidden: true,
+                notCounted: notCounted ? true : nil
             ))
         }
         // The district hides this work, so it heads the list in the district's

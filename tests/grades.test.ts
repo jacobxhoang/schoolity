@@ -154,6 +154,168 @@ test("hidden assignments are detected but kept out of the estimate", () => {
   assert.equal(tasks[2].hidden, true);
   assert.equal(calculate(book.courses[0]), 100);
 });
+test("a scaled assignment counts its unscaled points like the district", () => {
+  const payload = {
+    reportingPeriod: { index: 0 },
+    reportingPeriods: [{ index: 0, gradePeriod: "Fall" }],
+    courses: [
+      {
+        courseID: 1,
+        marks: [
+          {
+            calculatedScoreRaw: 97.8,
+            gradeCalculationSummary: [
+              {
+                type: "Assessments",
+                weight: "90",
+                points: "40.00",
+                pointsPossible: "41.00",
+              },
+              {
+                type: "Homework/Learning Activities",
+                weight: "10",
+                points: "15.00",
+                pointsPossible: "15.00",
+              },
+            ],
+            assignments: [
+              {
+                gradebookID: 1,
+                measure: "SAQ 1",
+                type: "Assessments",
+                point: 3,
+                pointPossible: 3,
+              },
+              {
+                gradebookID: 2,
+                measure: "SAQ 2",
+                type: "Assessments",
+                point: 3,
+                pointPossible: 3,
+              },
+              {
+                gradebookID: 3,
+                measure: "SAQ 3",
+                type: "Assessments",
+                point: 2,
+                pointPossible: 3,
+              },
+              {
+                gradebookID: 4,
+                measure: "Chapter Test",
+                type: "Assessments",
+                point: 48,
+                pointPossible: 50,
+                scoreCalValue: 32,
+                scoreMaxValue: 32,
+              },
+              {
+                gradebookID: 5,
+                measure: "Homework",
+                type: "Homework/Learning Activities",
+                point: 15,
+                pointPossible: 15,
+              },
+            ],
+          },
+        ],
+      },
+    ],
+  };
+  const book = withDistrictGradebook(grades(payload), payload);
+  const course = book.courses[0];
+  assert.equal(course.assignments[3].title, "Chapter Test");
+  assert.equal(course.assignments[3].earned, 32);
+  assert.equal(course.assignments[3].possible, 32);
+  // The listed points add up to the district's own category totals, so no
+  // work is missing and no discrepancy row is needed.
+  assert.equal(course.assignments.length, 5);
+  assert.ok(
+    Math.abs(calculate(course)! - (0.1 * 100 + 0.9 * (40 / 41) * 100)) < 1e-9,
+  );
+});
+test("work the district counts less of becomes a Not Counted row", () => {
+  const payload = {
+    reportingPeriod: { index: 0 },
+    reportingPeriods: [{ index: 0, gradePeriod: "Fall" }],
+    courses: [
+      {
+        courseID: 1,
+        marks: [
+          {
+            gradeCalculationSummary: [
+              {
+                type: "Assessments",
+                weight: "90",
+                points: "38.00",
+                pointsPossible: "38.00",
+              },
+              {
+                type: "Homework",
+                weight: "10",
+                points: "15.00",
+                pointsPossible: "15.00",
+              },
+            ],
+            assignments: [
+              {
+                gradebookID: 1,
+                measure: "SAQ 1",
+                type: "Assessments",
+                point: 3,
+                pointPossible: 3,
+              },
+              {
+                gradebookID: 2,
+                measure: "SAQ 2",
+                type: "Assessments",
+                point: 3,
+                pointPossible: 3,
+              },
+              {
+                gradebookID: 3,
+                measure: "SAQ 3",
+                type: "Assessments",
+                point: 2,
+                pointPossible: 3,
+              },
+              {
+                gradebookID: 4,
+                measure: "Chapter Test",
+                type: "Assessments",
+                point: 32,
+                pointPossible: 32,
+              },
+              {
+                gradebookID: 5,
+                measure: "Homework",
+                type: "Homework",
+                point: 15,
+                pointPossible: 15,
+              },
+            ],
+          },
+        ],
+      },
+    ],
+  };
+  const book = withDistrictGradebook(grades(payload), payload);
+  const tasks = book.courses[0].assignments;
+  assert.equal(tasks[0].title, "Not Counted");
+  assert.equal(tasks[0].notCounted, true);
+  assert.equal(tasks[0].earned, -2);
+  assert.equal(tasks[0].possible, -3);
+  // The list, including the row that takes the dropped work back out, adds up
+  // to the district's own category totals.
+  assert.equal(
+    tasks.reduce((sum, task) => sum + (task.earned ?? 0), 0),
+    53,
+  );
+  assert.equal(
+    tasks.reduce((sum, task) => sum + task.possible, 0),
+    53,
+  );
+});
 test("missing reporting period cannot masquerade as a valid gradebook", () =>
   assert.throws(() => grades({}), /reporting period/));
 

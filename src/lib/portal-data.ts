@@ -66,7 +66,10 @@ export function grades(payload: unknown): GradeData {
           weight: Number.parseFloat(string(x.weight)) || 0,
         })),
       assignments: rows(mark.assignments).map((a, j) => {
-        const earned = number(a.point ?? a.scoreCalValue ?? a.score);
+        // A scaled assignment shows scaled points in point, while the
+        // district's own grade calculation counts the unscaled values in
+        // scoreCalValue and scoreMaxValue.
+        const earned = number(a.scoreCalValue ?? a.point ?? a.score);
         const pointPossible = number(a.pointPossible);
         const scoreMaxValue = number(a.scoreMaxValue);
         // Ungraded rows can leave pointPossible and scoreMaxValue empty while
@@ -74,11 +77,12 @@ export function grades(payload: unknown): GradeData {
         // any known maximum for ungraded work only, so extra-credit rows keep
         // their zero denominator for grade math.
         const pointsLabel = leadingNumber(a.points);
-        let possible = pointPossible ?? scoreMaxValue ?? 0;
+        let possible =
+          pointPossible === 0 ? 0 : (scoreMaxValue ?? pointPossible ?? 0);
         if (earned === null) {
           possible =
-            positive(pointPossible) ??
             positive(scoreMaxValue) ??
+            positive(pointPossible) ??
             positive(pointsLabel) ??
             0;
         }

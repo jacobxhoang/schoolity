@@ -11,6 +11,9 @@ struct Assignment: Codable, Identifiable, Equatable, Hashable {
     var hypothetical: Bool?
     /// The district hides this assignment's score until it publishes it.
     var hidden: Bool?
+    /// The district's grade calculation counts less than this work, so the
+    /// row that accounts for the difference is shown as not counted.
+    var notCounted: Bool?
 }
 
 struct GradeCategory: Codable, Equatable, Hashable {

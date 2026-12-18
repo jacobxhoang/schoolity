@@ -8,6 +8,9 @@ export interface Task {
   excluded?: boolean;
   hypothetical?: boolean;
   hidden?: boolean;
+  /// The district's grade calculation counts less than the listed work, so
+  /// the row that accounts for the difference is shown as not counted.
+  notCounted?: boolean;
   emptyPossible?: boolean;
 }
 export interface Category {

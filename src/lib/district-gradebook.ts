@@ -120,9 +120,10 @@ export function withDistrictGradebook(
   };
 }
 
-/// One "Hidden Assignment" row per category whose district total counts more
-/// than the list shows. It heads the list where the student notices it, and
-/// its score is never published, so the row reads "X / 0".
+/// One row per category whose district total differs from the list: the work
+/// the district counts but the list omits is a "Hidden Assignment X / 0" row,
+/// and work the list shows but the district counts less of is a "Not Counted"
+/// row with negative points. Either row heads the list, so the figures add up.
 function missingAssignments(
   courseID: string,
   categories: Category[],
@@ -144,15 +145,18 @@ function missingAssignments(
     }
     const earnedGap = points - earned;
     const possibleGap = possible - visible;
-    if (earnedGap <= 0.0001 && possibleGap <= 0.0001) continue;
+    if (Math.abs(earnedGap) <= 0.0001 && Math.abs(possibleGap) <= 0.0001)
+      continue;
+    const notCounted = earnedGap < -0.0001 || possibleGap < -0.0001;
     missing.push({
       id: `hidden-${courseID}-${category.name}`,
-      title: "Hidden Assignment",
+      title: notCounted ? "Not Counted" : "Hidden Assignment",
       category: category.name,
-      earned: Math.max(0, earnedGap),
-      possible: Math.max(0, possibleGap),
+      earned: notCounted ? earnedGap : Math.max(0, earnedGap),
+      possible: notCounted ? possibleGap : Math.max(0, possibleGap),
       due: "",
       hidden: true,
+      ...(notCounted ? { notCounted: true } : {}),
     });
   }
   return missing;
