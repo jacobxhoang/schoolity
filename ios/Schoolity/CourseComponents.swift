@@ -162,9 +162,7 @@ struct AssignmentDetailRow: View {
                             if assignment.hypothetical == true {
                                 SchoolityTag(text: "Hypothetical", emphasis: true)
                             }
-                            if assignment.notCounted == true {
-                                SchoolityTag(text: "Not counted")
-                            } else if assignment.hidden == true {
+                            if assignment.hidden == true {
                                 SchoolityTag(text: "Hidden")
                             }
                         }
@@ -187,8 +185,7 @@ struct AssignmentDetailRow: View {
                     detail("Category", assignment.category)
                     if !assignment.due.isEmpty { detail("Due", GradeMath.shortDate(assignment.due)) }
                     if let score { detail("Score", GradeMath.percent(score)) }
-                    else if assignment.earned != nil && assignment.possible <= 0
-                        && assignment.notCounted != true { detail("Score", "Extra credit") }
+                    else if assignment.earned != nil && assignment.possible <= 0 { detail("Score", "Extra credit") }
                     if assignment.excluded == true {
                         Text("Not for grading")
                             .font(SchoolityText.meta)
@@ -232,11 +229,6 @@ struct AssignmentDetailRow: View {
     }
 
     private var points: String {
-        // Work the district counts less of carries negative points, so its row
-        // takes the list back down to the district's totals.
-        if assignment.notCounted == true {
-            return "\(GradeMath.points(assignment.earned ?? 0)) / \(GradeMath.points(assignment.possible))"
-        }
         // A hidden assignment is the district's unpublished work: its points are
         // its earned figure against no possible points, like extra credit.
         if assignment.hidden == true {

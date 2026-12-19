@@ -171,14 +171,13 @@ struct RecentAssignmentRow: View {
     private var scoreLabel: String {
         let assignment = item.assignment
         if assignment.excluded == true { return "Not for grading" }
-        if assignment.notCounted == true { return "Not counted" }
         if assignment.hidden == true { return "Hidden" }
         guard let earned = assignment.earned else {
             let possible = assignment.possible
             guard possible.isFinite, possible > 0 else { return "Not graded" }
             return "\(GradeMath.points(possible)) \(possible == 1 ? "point" : "points") possible"
         }
-        if assignment.possible <= 0 && assignment.notCounted != true { return "Extra credit" }
+        if assignment.possible <= 0 { return "Extra credit" }
         return "\(GradeMath.points(earned)) / \(GradeMath.points(assignment.possible))"
     }
 }

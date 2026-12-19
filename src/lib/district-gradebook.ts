@@ -24,6 +24,22 @@ export function isHidden(assignment: Record<string, unknown>): boolean {
 
 type CategoryTotal = { points: number; possible: number };
 
+/// The listed assignments' points in a category, counted the way the
+/// district's gradebook counts them: excluded work does not count.
+function listedPoints(category: string, assignments: Task[]): CategoryTotal {
+  let points = 0;
+  let possible = 0;
+  for (const task of assignments) {
+    if (task.category !== category || task.excluded) continue;
+    if (!Number.isFinite(task.possible) || task.possible < 0) continue;
+    points += Number.isFinite(task.earned ?? Number.NaN)
+      ? (task.earned ?? 0)
+      : 0;
+    possible += task.possible;
+  }
+  return { points, possible };
+}
+
 /// A district figure as a number; its summary may send "343.50" as text.
 function districtNumber(
   row: Record<string, unknown>,
@@ -99,15 +115,21 @@ export function withDistrictGradebook(
     courses: book.courses.map((course, index) => {
       const positions = new Set(hidden[index] ?? []);
       const summary = totals[index] ?? new Map<string, CategoryTotal>();
-      const categories = course.categories.map((category) => {
-        const found = summary.get(category.name.trim().toLowerCase());
-        return found
-          ? { ...category, points: found.points, possible: found.possible }
-          : category;
-      });
       const assignments = course.assignments.map((task, taskIndex) =>
         positions.has(taskIndex) ? { ...task, hidden: true } : task,
       );
+      const categories = course.categories.map((category) => {
+        const found = summary.get(category.name.trim().toLowerCase());
+        if (!found) return category;
+        // The district's summary counts hidden work the list omits. When it
+        // counts less than the list, the summary is behind the list's scores,
+        // so the listed work stands and the figures add up on their own.
+        const listed = listedPoints(category.name, assignments);
+        return found.points >= listed.points - 0.005 &&
+          found.possible >= listed.possible - 0.005
+          ? { ...category, points: found.points, possible: found.possible }
+          : category;
+      });
       return {
         ...course,
         categories,
@@ -120,10 +142,9 @@ export function withDistrictGradebook(
   };
 }
 
-/// One row per category whose district total differs from the list: the work
-/// the district counts but the list omits is a "Hidden Assignment X / 0" row,
-/// and work the list shows but the district counts less of is a "Not Counted"
-/// row with negative points. Either row heads the list, so the figures add up.
+/// Points the district's summary counts but its assignment list omits become
+/// one "Hidden Assignment X / 0" row per category, so the hidden work shows
+/// and the figures add up.
 function missingAssignments(
   courseID: string,
   categories: Category[],
@@ -133,30 +154,18 @@ function missingAssignments(
   for (const category of categories) {
     const { points, possible } = category;
     if (points === undefined || possible === undefined) continue;
-    let earned = 0;
-    let visible = 0;
-    for (const task of assignments) {
-      if (task.category !== category.name || task.excluded) continue;
-      if (!Number.isFinite(task.possible) || task.possible < 0) continue;
-      earned += Number.isFinite(task.earned ?? Number.NaN)
-        ? (task.earned ?? 0)
-        : 0;
-      visible += task.possible;
-    }
-    const earnedGap = points - earned;
-    const possibleGap = possible - visible;
-    if (Math.abs(earnedGap) <= 0.0001 && Math.abs(possibleGap) <= 0.0001)
-      continue;
-    const notCounted = earnedGap < -0.0001 || possibleGap < -0.0001;
+    const listed = listedPoints(category.name, assignments);
+    const earnedGap = points - listed.points;
+    const possibleGap = possible - listed.possible;
+    if (earnedGap <= 0.0001 && possibleGap <= 0.0001) continue;
     missing.push({
       id: `hidden-${courseID}-${category.name}`,
-      title: notCounted ? "Not Counted" : "Hidden Assignment",
+      title: "Hidden Assignment",
       category: category.name,
-      earned: notCounted ? earnedGap : Math.max(0, earnedGap),
-      possible: notCounted ? possibleGap : Math.max(0, possibleGap),
+      earned: Math.max(0, earnedGap),
+      possible: Math.max(0, possibleGap),
       due: "",
       hidden: true,
-      ...(notCounted ? { notCounted: true } : {}),
     });
   }
   return missing;

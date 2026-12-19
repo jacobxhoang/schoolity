@@ -234,7 +234,7 @@ test("a scaled assignment counts its unscaled points like the district", () => {
     Math.abs(calculate(course)! - (0.1 * 100 + 0.9 * (40 / 41) * 100)) < 1e-9,
   );
 });
-test("work the district counts less of becomes a Not Counted row", () => {
+test("a district summary behind the list leaves the listed work standing", () => {
   const payload = {
     reportingPeriod: { index: 0 },
     reportingPeriods: [{ index: 0, gradePeriod: "Fall" }],
@@ -247,8 +247,8 @@ test("work the district counts less of becomes a Not Counted row", () => {
               {
                 type: "Assessments",
                 weight: "90",
-                points: "38.00",
-                pointsPossible: "38.00",
+                points: "40.00",
+                pointsPossible: "42.00",
               },
               {
                 type: "Homework",
@@ -283,8 +283,8 @@ test("work the district counts less of becomes a Not Counted row", () => {
                 gradebookID: 4,
                 measure: "Chapter Test",
                 type: "Assessments",
-                point: 32,
-                pointPossible: 32,
+                point: 48,
+                pointPossible: 50,
               },
               {
                 gradebookID: 5,
@@ -300,20 +300,15 @@ test("work the district counts less of becomes a Not Counted row", () => {
     ],
   };
   const book = withDistrictGradebook(grades(payload), payload);
-  const tasks = book.courses[0].assignments;
-  assert.equal(tasks[0].title, "Not Counted");
-  assert.equal(tasks[0].notCounted, true);
-  assert.equal(tasks[0].earned, -2);
-  assert.equal(tasks[0].possible, -3);
-  // The list, including the row that takes the dropped work back out, adds up
-  // to the district's own category totals.
-  assert.equal(
-    tasks.reduce((sum, task) => sum + (task.earned ?? 0), 0),
-    53,
-  );
-  assert.equal(
-    tasks.reduce((sum, task) => sum + task.possible, 0),
-    53,
+  const course = book.courses[0];
+  // The district's summary (40 / 42) is behind the list (56 / 59), so the
+  // listed work stands: the breakdown, the list and the estimate add up.
+  assert.equal(course.categories[0].points, undefined);
+  assert.equal(course.categories[1].points, 15);
+  assert.equal(course.assignments.length, 5);
+  assert.equal(course.assignments[3].earned, 48);
+  assert.ok(
+    Math.abs(calculate(course)! - (0.1 * 100 + 0.9 * (56 / 59) * 100)) < 1e-9,
   );
 });
 test("missing reporting period cannot masquerade as a valid gradebook", () =>

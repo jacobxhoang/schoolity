@@ -266,8 +266,15 @@ final class DistrictPortal: SchoolPortal {
             if !totals.isEmpty {
                 for courseIndex in book.courses.indices {
                     for categoryIndex in book.courses[courseIndex].categories.indices {
-                        let name = book.courses[courseIndex].categories[categoryIndex].name.lowercased()
-                        guard let total = totals[name] else { continue }
+                        let category = book.courses[courseIndex].categories[categoryIndex]
+                        guard let total = totals[category.name.lowercased()] else { continue }
+                        // The district's summary counts hidden work the list
+                        // omits. When it counts less than the list, the
+                        // summary is behind the list's scores, so the listed
+                        // work stands and the figures add up on their own.
+                        let listed = Self.listedPoints(in: book.courses[courseIndex], category: category.name)
+                        guard total.points >= listed.points - 0.005,
+                              total.possible >= listed.possible - 0.005 else { continue }
                         book.courses[courseIndex].categories[categoryIndex].points = total.points
                         book.courses[courseIndex].categories[categoryIndex].possible = total.possible
                     }
@@ -280,6 +287,21 @@ final class DistrictPortal: SchoolPortal {
             return value
         }
         return try JSONDecoder().decode(T.self, from: normalized)
+    }
+
+    /// The listed assignments' points in a category, counted the way the
+    /// district's gradebook counts them: excluded work does not count.
+    nonisolated static func listedPoints(in course: Course, category: String) -> (points: Double, possible: Double) {
+        var points = 0.0
+        var possible = 0.0
+        for task in course.assignments
+        where task.category == category && task.excluded != true
+            && task.possible.isFinite && task.possible >= 0 {
+            let earned = task.earned?.isFinite == true ? (task.earned ?? 0) : 0
+            points += earned
+            possible += task.possible
+        }
+        return (points, possible)
     }
 
     /// Points the district's summary counts but its assignment list omits become
@@ -299,19 +321,15 @@ final class DistrictPortal: SchoolPortal {
             let current = sums[category.name] ?? (0, 0)
             let earnedGap = points - current.earned
             let possibleGap = possible - current.possible
-            guard abs(earnedGap) > 0.0001 || abs(possibleGap) > 0.0001 else { continue }
-            // Work the district counts less of is listed as not counted, with
-            // negative points, so the list still adds up to its totals.
-            let notCounted = earnedGap < -0.0001 || possibleGap < -0.0001
+            guard earnedGap > 0.0001 || possibleGap > 0.0001 else { continue }
             hidden.append(Assignment(
                 id: "hidden-\(course.id)-\(category.name)",
-                title: notCounted ? "Not Counted" : "Hidden Assignment",
+                title: "Hidden Assignment",
                 category: category.name,
-                earned: notCounted ? earnedGap : max(0, earnedGap),
-                possible: notCounted ? possibleGap : max(0, possibleGap),
+                earned: max(0, earnedGap),
+                possible: max(0, possibleGap),
                 due: "",
-                hidden: true,
-                notCounted: notCounted ? true : nil
+                hidden: true
             ))
         }
         // The district hides this work, so it heads the list in the district's

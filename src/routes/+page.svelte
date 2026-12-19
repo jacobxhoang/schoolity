@@ -1394,8 +1394,7 @@
                         />{:else}<strong>{a.title}</strong
                         >{/if}{#if a.hypothetical}<span class="tiny-tag"
                           >Hypothetical</span
-                        >{/if}{#if a.notCounted}<small>Not counted</small
-                        >{:else if a.hidden}<small>Hidden</small
+                        >{/if}{#if a.hidden}<small>Hidden</small
                         >{/if}{#if a.excluded}<small
                           >Excluded from calculation</small
                         >{/if}</td
@@ -1459,12 +1458,10 @@
                             class="score-hint"
                             id={possibleHint}>Possible: enter a number.</small
                           >{/if}{:else}{a.earned === null ? "—" : a.earned}
-                        <span class="muted"
-                          >/ {a.hidden && !a.notCounted ? 0 : a.possible}</span
+                        <span class="muted">/ {a.hidden ? 0 : a.possible}</span
                         >{/if}</td
                     ><td data-label="Grade"
-                      >{#if a.notCounted}<span class="pending">Not counted</span
-                        >{:else if a.hidden}<span class="pending">Hidden</span
+                      >{#if a.hidden}<span class="pending">Hidden</span
                         >{:else if a.earned === null || a.emptyPossible}<span
                           class="pending">Not graded</span
                         >{:else if a.possible > 0}<span class="grade-label"
@@ -1600,13 +1597,11 @@
                         <span class="recent-assignment-score"
                           >{assignment.excluded
                             ? "Not for grading"
-                            : assignment.notCounted
-                              ? "Not counted"
-                              : assignment.hidden
-                                ? "Hidden"
-                                : assignment.earned === null
-                                  ? "Not graded"
-                                  : `${assignment.earned} / ${assignment.possible}`}</span
+                            : assignment.hidden
+                              ? "Hidden"
+                              : assignment.earned === null
+                                ? "Not graded"
+                                : `${assignment.earned} / ${assignment.possible}`}</span
                         >
                       </span>
                     </button>
