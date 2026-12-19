@@ -155,7 +155,9 @@ final class SchoolityUITests: XCTestCase {
         XCTAssertEqual(app.tabBars.buttons.element(boundBy: 4).label, "Account")
         app.tabBars.buttons["Account"].tap()
         XCTAssertTrue(app.navigationBars["Account"].waitForExistence(timeout: 5))
-        app.staticTexts["Settings"].tap()
+        let settings = app.staticTexts["Settings"]
+        reveal(settings, in: app, aboveTabBar: true)
+        settings.tap()
         XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["Grade Colors"].exists)
         XCTAssertTrue(app.staticTexts["Class Names and Icons"].exists)
