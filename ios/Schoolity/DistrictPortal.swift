@@ -289,16 +289,16 @@ final class DistrictPortal: SchoolPortal {
         return try JSONDecoder().decode(T.self, from: normalized)
     }
 
-    /// The listed assignments' points in a category, counted the way the
-    /// district's gradebook counts them: excluded work does not count.
+    /// The graded assignments' points in a category, counted the way the
+    /// district's gradebook counts them: excluded work does not count, and an
+    /// ungraded assignment's points possible is not part of the category yet.
     nonisolated static func listedPoints(in course: Course, category: String) -> (points: Double, possible: Double) {
         var points = 0.0
         var possible = 0.0
         for task in course.assignments
-        where task.category == category && task.excluded != true
-            && task.possible.isFinite && task.possible >= 0 {
-            let earned = task.earned?.isFinite == true ? (task.earned ?? 0) : 0
-            points += earned
+        where task.category == category && task.excluded != true && task.hidden != true
+            && task.earned?.isFinite == true && task.possible.isFinite && task.possible >= 0 {
+            points += task.earned ?? 0
             possible += task.possible
         }
         return (points, possible)
@@ -308,19 +308,12 @@ final class DistrictPortal: SchoolPortal {
     /// one "Hidden Assignment X / 0" row per category, so the category totals
     /// add up and the hidden work is visible instead of silently missing.
     nonisolated static func appendHiddenAssignments(to course: inout Course) {
-        var sums: [String: (earned: Double, possible: Double)] = [:]
-        for task in course.assignments
-        where task.excluded != true && task.possible.isFinite && task.possible >= 0 {
-            let current = sums[task.category] ?? (0, 0)
-            let earned = task.earned?.isFinite == true ? (task.earned ?? 0) : 0
-            sums[task.category] = (current.earned + earned, current.possible + task.possible)
-        }
         var hidden: [Assignment] = []
         for category in course.categories {
             guard let points = category.points, let possible = category.possible else { continue }
-            let current = sums[category.name] ?? (0, 0)
-            let earnedGap = points - current.earned
-            let possibleGap = possible - current.possible
+            let listed = listedPoints(in: course, category: category.name)
+            let earnedGap = points - listed.points
+            let possibleGap = possible - listed.possible
             guard earnedGap > 0.0001 || possibleGap > 0.0001 else { continue }
             hidden.append(Assignment(
                 id: "hidden-\(course.id)-\(category.name)",

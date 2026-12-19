@@ -41,14 +41,13 @@ private struct CategoryTotalRow: View {
 
     var body: some View {
         let values = categories.map { category in
-            let counted = assignments.filter {
-                $0.category == category.name && $0.excluded != true
-                    && $0.possible.isFinite && $0.possible >= 0
+            let active = assignments.filter {
+                $0.category == category.name && $0.excluded != true && $0.hidden != true
+                    && $0.earned?.isFinite == true && $0.possible.isFinite && $0.possible >= 0
             }
             return (
-                category.points ?? counted.filter { $0.earned?.isFinite == true }
-                    .reduce(0.0) { $0 + ($1.earned ?? 0) },
-                category.possible ?? counted.reduce(0.0) { $0 + $1.possible }
+                category.points ?? active.reduce(0.0) { $0 + ($1.earned ?? 0) },
+                category.possible ?? active.reduce(0.0) { $0 + $1.possible }
             )
         }
         let earned = values.reduce(0.0) { $0 + $1.0 }
@@ -77,23 +76,17 @@ private struct CategoryGradeRow: View {
     let assignments: [Assignment]
 
     var body: some View {
+        // Only graded, published work counts: an ungraded assignment's points
+        // possible is not part of the category until the district grades it.
         let active = assignments.filter {
             $0.category == category.name && $0.excluded != true && $0.hidden != true
                 && $0.earned?.isFinite == true && $0.possible.isFinite && $0.possible >= 0
         }
-        let gradedEarned = active.reduce(0.0) { $0 + ($1.earned ?? 0) }
-        // The points figure counts every assignment the district counts in the
-        // category, graded, ungraded or hidden, so it matches the district's
-        // gradebook. The percentage counts graded, published work only.
-        let counted = assignments.filter {
-            $0.category == category.name && $0.excluded != true
-                && $0.possible.isFinite && $0.possible >= 0
-        }
         // The district's own category totals win when its gradebook calculation
-        // summary sends them, so the points match the district exactly.
-        let earned = category.points ?? counted.filter { $0.earned?.isFinite == true }
-            .reduce(0.0) { $0 + ($1.earned ?? 0) }
-        let possible = category.possible ?? counted.reduce(0.0) { $0 + $1.possible }
+        // summary sends them and counts at least this work, so the points
+        // match the district exactly.
+        let earned = category.points ?? active.reduce(0.0) { $0 + ($1.earned ?? 0) }
+        let possible = category.possible ?? active.reduce(0.0) { $0 + $1.possible }
         // The percentage is the category's own points divided by its points
         // possible, so it agrees with the figures printed beneath it and the
         // estimate is the weight average of these percentages.

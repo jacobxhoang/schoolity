@@ -24,17 +24,17 @@ export function isHidden(assignment: Record<string, unknown>): boolean {
 
 type CategoryTotal = { points: number; possible: number };
 
-/// The listed assignments' points in a category, counted the way the
-/// district's gradebook counts them: excluded work does not count.
+/// The graded assignments' points in a category, counted the way the
+/// district's gradebook counts them: excluded work does not count, and an
+/// ungraded assignment's points possible is not part of the category yet.
 function listedPoints(category: string, assignments: Task[]): CategoryTotal {
   let points = 0;
   let possible = 0;
   for (const task of assignments) {
     if (task.category !== category || task.excluded) continue;
+    if (task.earned === null || !Number.isFinite(task.earned)) continue;
     if (!Number.isFinite(task.possible) || task.possible < 0) continue;
-    points += Number.isFinite(task.earned ?? Number.NaN)
-      ? (task.earned ?? 0)
-      : 0;
+    points += task.earned;
     possible += task.possible;
   }
   return { points, possible };
