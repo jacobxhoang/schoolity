@@ -25,6 +25,8 @@ export interface Course {
   room: string;
   period: string;
   official: number | null;
+  /// The letter the district reports for the course, when it sends one.
+  officialLetter?: string;
   categories: Category[];
   assignments: Task[];
 }

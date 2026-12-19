@@ -33,13 +33,16 @@ struct CourseRow: View {
 
     private var grade: some View {
         let score = GradeMath.calculate(course)
+        // The district's letter is the grade StudentVUE reports; only a course
+        // without one falls back to Schoolity's own thresholds.
+        let letter = course.officialLetter ?? GradeMath.letter(score)
         return VStack(alignment: typeSize.isAccessibilitySize ? .leading : .trailing, spacing: 5) {
             Text(GradeMath.percent(score))
                 .font(SchoolityText.statSmall)
                 .tracking(-0.5)
                 .foregroundStyle(SchoolityPalette.ink)
                 .contentTransition(.numericText(value: score ?? 0))
-            Text(GradeMath.letter(score))
+            Text(letter)
                 .font(SchoolityText.caption.weight(.semibold))
                 .foregroundStyle(customization.gradeColor(score))
                 .padding(.horizontal, 7)
@@ -50,7 +53,7 @@ struct CourseRow: View {
         .monospacedDigit()
         .animation(SchoolityMotion.calm(SchoolityMotion.value, reduceMotion: reduceMotion), value: score)
         .fixedSize(horizontal: false, vertical: true)
-        .accessibilityLabel("\(GradeMath.percent(score)), \(GradeMath.letter(score)), Schoolity estimate")
+        .accessibilityLabel("\(GradeMath.percent(score)), \(letter), Schoolity estimate")
     }
 
     private var identity: some View {

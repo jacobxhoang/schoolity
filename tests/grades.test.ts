@@ -311,6 +311,83 @@ test("a district summary behind the list leaves the listed work standing", () =>
     Math.abs(calculate(course)! - (0.1 * 100 + 0.9 * (56 / 59) * 100)) < 1e-9,
   );
 });
+test("an ungraded assignment's points possible stays out of the district comparison", () => {
+  const payload = {
+    reportingPeriod: { index: 0 },
+    reportingPeriods: [{ index: 0, gradePeriod: "Fall" }],
+    courses: [
+      {
+        courseID: 1,
+        marks: [
+          {
+            gradeCalculationSummary: [
+              {
+                type: "Homework",
+                weight: "100",
+                points: "15.00",
+                pointsPossible: "15.00",
+              },
+            ],
+            assignments: [
+              {
+                gradebookID: 1,
+                measure: "Done",
+                type: "Homework",
+                point: 15,
+                pointPossible: 15,
+              },
+              {
+                gradebookID: 2,
+                measure: "Not yet",
+                type: "Homework",
+                points: "10 Points Possible",
+              },
+            ],
+          },
+        ],
+      },
+    ],
+  };
+  const book = withDistrictGradebook(grades(payload), payload);
+  const course = book.courses[0];
+  // The summary counts the graded work (15 / 15); the ungraded 10 points
+  // possible does not push the summary behind the list.
+  assert.equal(course.categories[0].points, 15);
+  assert.equal(course.categories[0].possible, 15);
+  assert.equal(course.assignments.length, 2);
+});
+test("the district's letter grade is kept as it reports it", () => {
+  const result = grades({
+    reportingPeriod: { index: 0 },
+    reportingPeriods: [{ index: 0, gradePeriod: "Fall" }],
+    courses: [
+      {
+        courseID: 1,
+        marks: [
+          {
+            calculatedScoreRaw: 91.5,
+            calculatedScoreString: "A-",
+            assignments: [],
+            gradeCalculationSummary: [],
+          },
+        ],
+      },
+    ],
+  });
+  assert.equal(result.courses[0].official, 91.5);
+  assert.equal(result.courses[0].officialLetter, "A-");
+  const missing = grades({
+    reportingPeriod: { index: 0 },
+    reportingPeriods: [{ index: 0, gradePeriod: "Fall" }],
+    courses: [
+      {
+        courseID: 1,
+        marks: [{ calculatedScoreRaw: 80, assignments: [] }],
+      },
+    ],
+  });
+  assert.equal(missing.courses[0].officialLetter, undefined);
+});
 test("missing reporting period cannot masquerade as a valid gradebook", () =>
   assert.throws(() => grades({}), /reporting period/));
 

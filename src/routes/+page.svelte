@@ -1540,7 +1540,9 @@
                     <div class="course-card-bottom">
                       <div>
                         <strong>{percentage(calculate(course))}</strong><span
-                          class="letter-grade">{letter(calculate(course))}</span
+                          class="letter-grade"
+                          >{course.officialLetter ??
+                            letter(calculate(course))}</span
                         >
                       </div>
                     </div></button

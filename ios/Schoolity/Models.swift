@@ -29,6 +29,8 @@ struct Course: Codable, Identifiable, Equatable, Hashable {
     var room: String
     var period: String
     var official: Double?
+    /// The letter the district reports for the course, when it sends one.
+    var officialLetter: String?
     var categories: [GradeCategory]
     var assignments: [Assignment]
 }

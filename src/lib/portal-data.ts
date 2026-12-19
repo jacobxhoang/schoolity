@@ -52,6 +52,9 @@ export function grades(payload: unknown): GradeData {
   const courses: Course[] = rows(g.courses).map((c, i) => {
     const marks = rows(c.marks),
       mark = marks[0] ?? {};
+    // The letter the district reports is the grade a student reads on
+    // StudentVUE, so the app never relabels it with its own thresholds.
+    const districtLetter = displayText(mark.calculatedScoreString).trim();
     return {
       id: string(c.courseID ?? c.courseId) || `course-${i}`,
       name: displayText(c.courseName) || displayText(c.title),
@@ -59,6 +62,7 @@ export function grades(payload: unknown): GradeData {
       room: displayText(c.room),
       period: displayText(c.period),
       official: number(mark.calculatedScoreRaw),
+      ...(districtLetter ? { officialLetter: districtLetter } : {}),
       categories: rows(mark.gradeCalculationSummary)
         .filter((x) => string(x.type).toUpperCase() !== "TOTAL")
         .map((x) => ({
