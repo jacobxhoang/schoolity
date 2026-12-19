@@ -27,6 +27,23 @@ final class SchoolityUITests: XCTestCase {
         return visible
     }
 
+    /// Taps an element until the screen it opens appears. A drag from `reveal`
+    /// can still be settling, so a tap that only stops the scroll is repeated.
+    @discardableResult
+    private func tap(_ element: XCUIElement, opens shown: XCUIElement,
+                     attempts: Int = 3) -> Bool {
+        for _ in 0..<attempts {
+            if shown.exists { return true }
+            if element.isHittable {
+                element.tap()
+            } else {
+                element.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+            }
+            if shown.waitForExistence(timeout: 3) { return true }
+        }
+        return shown.exists
+    }
+
     private func studentName(in app: XCUIApplication) -> XCUIElement {
         // LabeledContent groups its label/value at standard sizes; accessibility
         // text sizes use the stacked value text. Both must contain the real value.
@@ -84,8 +101,7 @@ final class SchoolityUITests: XCTestCase {
         let assignmentTitle = app.textFields["Assignment title"]
         guard reveal(addScore, in: app, aboveTabBar: true) else { return }
         capture("hypothetical-action")
-        addScore.tap()
-        guard assignmentTitle.waitForExistence(timeout: 5) else {
+        guard tap(addScore, opens: assignmentTitle) else {
             XCTFail("The hypothetical score editor did not open")
             return
         }
@@ -96,8 +112,7 @@ final class SchoolityUITests: XCTestCase {
         app.buttons["Save"].tap()
         XCTAssertTrue(assignmentTitle.waitForNonExistence(timeout: 5))
         guard reveal(addScore, in: app, aboveTabBar: true) else { return }
-        addScore.tap()
-        guard assignmentTitle.waitForExistence(timeout: 5) else {
+        guard tap(addScore, opens: assignmentTitle) else {
             XCTFail("The hypothetical score editor did not reopen after saving")
             return
         }
